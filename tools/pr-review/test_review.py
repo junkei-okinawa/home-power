@@ -175,8 +175,9 @@ class Identity(unittest.TestCase):
 
 
 def node(*comments, resolved=False):
-    return {"isResolved": resolved, "path": "a.py", "line": 2, "comments": {"nodes": [
-        {"author": {"login": a}, "createdAt": at, "body": f"{a}の発言"} for a, at in comments]}}
+    return {"id": "N", "isResolved": resolved, "path": "a.py", "line": 2, "comments": {"nodes": [
+        {"author": {"login": a}, "createdAt": at, "body": f"{a}の発言", "databaseId": 1,
+         "pullRequestReview": {"databaseId": 1}} for a, at in comments]}}
 
 
 DEV = "farmverse-claude-dev"
@@ -212,9 +213,14 @@ class Approver(unittest.TestCase):
             [{"user": {"login": "boss"}, "body": "PRコメント"}, {"user": {"login": "x"}, "body": "外"}],
             "boss", [{"user": {"login": "boss"}, "body": "レビュー本文"}], nodes)
         for expected in ("bossの発言", "直っていない", "レビュー本文", "boss (承認者)", "x (ほかの人)",
-                         "**実装側**"):
+                         "**実装側**",
+                         "strangerの発言", "**ほかの人**"):
             self.assertIn(expected, text)
-        self.assertNotIn("strangerの発言", text)
+
+    def test_threads_the_approver_spoke_in_are_left_to_the_approver(self):
+        app = "farmverse-claude-review"
+        self.assertEqual(len(r.own_threads([node((app, T1), (DEV, T2))], {1}, "boss")), 1)
+        self.assertEqual(r.own_threads([node((app, T1), ("boss", T2), (DEV, T3))], {1}, "boss"), [])
 
     def test_decision(self):
         clean = reviews(raw(model="opus"))
@@ -305,6 +311,13 @@ class Files(unittest.TestCase):
 
 
 class Claude(unittest.TestCase):
+    def test_reason_is_shown_when_output_is_not_json(self):
+        for out, err in (("", "boom-reason"), ("boom-reason", "")):
+            done = mock.Mock(returncode=1, stdout=out, stderr=err)
+            with mock.patch.object(r.subprocess, "run", return_value=done), self.assertRaisesRegex(
+                    r.ReviewError, "boom-reason"):
+                r.run_claude("sonnet", "rules", ".")
+
     def test_restricted_and_failure_raises(self):
         done = mock.Mock(returncode=1, stdout='{"is_error": true, "result": "limit"}')
         with mock.patch.object(r.subprocess, "run", return_value=done) as run, self.assertRaises(r.ReviewError):

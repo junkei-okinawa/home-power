@@ -71,6 +71,8 @@ context.md の「解決を確かめるスレッド」は、すべて判定して
                "title": "何が問題か", "detail": "何が起きるか", "fix": "直し方"}}],
  "threads": [{{"id": "...", "resolved": true, "reason": "..."}}]}}
 """
+
+
 class ReviewError(Exception):
     pass
 
@@ -128,12 +130,13 @@ def valid_reviews(raw, login):
     return found
 
 
-def own_threads(nodes, review_ids):
-    """レビュー用 App のレビューが立てた、未解決のスレッド。"""
+def own_threads(nodes, review_ids, approver):
+    """レビュー用 App のレビューが立てた、未解決のスレッド。承認者が発言したものは、解決を承認者に任せる。"""
     found = []
     for n in nodes:
         c = n["comments"]["nodes"]
-        if n["isResolved"] or not c or (c[0]["pullRequestReview"] or {}).get("databaseId") not in review_ids:
+        if (n["isResolved"] or not c or said_by(n, approver)
+                or (c[0]["pullRequestReview"] or {}).get("databaseId") not in review_ids):
             continue
         found.append(Thread(
             n["id"], c[0]["databaseId"], n["path"], n["line"],
@@ -306,7 +309,7 @@ class GitHub:
           repository(owner:$owner,name:$name){pullRequest(number:$number){
             reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}
               nodes{id isResolved path line comments(first:100){nodes{
-                databaseId body createdAt author{login} pullRequestReview{databaseId}}}}}}}}"""
+                databaseId body createdAt:publishedAt author{login} pullRequestReview{databaseId}}}}}}}}"""
         nodes, cursor = [], None
         while True:
             args = [C.GH, "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}",
@@ -400,16 +403,16 @@ def export_head(sha, dest):
 
 def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, nodes):
     out = [f"# PR #{pr['number']}: {pr['title']}", pr.get("body") or ""]
-    for issue, replies in issues:
-        out += [f"## issue #{issue['number']}: {issue['title']}", issue.get("body") or ""]
-        out += [f"### {c['user']['login']}\n{c['body']}" for c in replies]
-    if reviews:
-        out += ["## 直前のレビュー", reviews[-1].body]
     def who(login):
         if login == approver:
             return "承認者"
         return "実装側" if login and login.removesuffix("[bot]") == C.DEV_LOGIN.removesuffix("[bot]") else "ほかの人"
 
+    for issue, replies in issues:
+        out += [f"## issue #{issue['number']}: {issue['title']}", issue.get("body") or ""]
+        out += [f"### {c['user']['login']} ({who(c['user']['login'])})\n{c['body']}" for c in replies]
+    if reviews:
+        out += ["## 直前のレビュー", reviews[-1].body]
     out += ["## 承認者のコメント"]
     out += [r["body"] for r in all_reviews if (r.get("user") or {}).get("login") == approver and r.get("body")]
     for n in nodes:
@@ -418,6 +421,16 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
             state = "解決済み" if n["isResolved"] else "未解決"
             out += [f"### {n['path']}:{n['line']} ({state})"]
             out += [f"**{who((x['author'] or {}).get('login'))}**: {x['body']}" for x in c]
+    own = {r.id for r in reviews}
+    out += ["## ほかの人のスレッド"]
+    for n in nodes:
+        c = n["comments"]["nodes"]
+        if not c or said_by(n, approver) or (c[0]["pullRequestReview"] or {}).get("databaseId") in own:
+            continue
+        if all(who((x["author"] or {}).get("login")) == "実装側" for x in c):
+            continue
+        out += [f"### {n['path']}:{n['line']}"]
+        out += [f"**{who((x['author'] or {}).get('login'))}**: {x['body']}" for x in c]
     out += ["## PR のコメント"]
     out += [f"### {c['user']['login']} ({who(c['user']['login'])})\n{c['body']}" for c in comments]
     out += ["## 解決を確かめるスレッド"]
@@ -439,7 +452,7 @@ def run_claude(stage, rules, workdir):
     try:
         out = json.loads(p.stdout)
     except ValueError as e:
-        raise ReviewError(f"claude の実行に失敗 (終了コード {p.returncode}): {p.stderr[:300]}") from e
+        raise ReviewError(f"claude の実行に失敗 (終了コード {p.returncode}): {(p.stderr.strip() or p.stdout.strip())[:300]}") from e
     if p.returncode or out.get("is_error"):
         raise ReviewError(f"claude の実行に失敗: {str(out.get('result'))[:300]}")
     return out["result"]
@@ -547,7 +560,7 @@ def run(args):
         comments, all_reviews, nodes, activity = look(gh, args.pr, approver, head_at)
         approver_at, unanswered, open_threads = activity
         reviews = valid_reviews(all_reviews, app.login) if app else []
-        threads = own_threads(nodes, {r.id for r in reviews})
+        threads = own_threads(nodes, {r.id for r in reviews}, approver)
         said = max((c["created_at"] for c in comments if c["user"]["login"] == pr["user"]["login"]
                     and not c["body"].startswith("<!-- pr-review")), default="")
         action, why = decide(reviews, head, threads, said, approver_at, unanswered)
