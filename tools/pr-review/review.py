@@ -402,10 +402,17 @@ def export_head(sha, dest):
 
 
 def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, nodes):
+    own = {r.id for r in reviews}
+    # レビュー用 App のログイン名は、有効なレビューが立てたスレッドの発言者から分かる
+    bots = {(n["comments"]["nodes"][0]["author"] or {}).get("login") for n in nodes
+            if n["comments"]["nodes"]
+            and (n["comments"]["nodes"][0]["pullRequestReview"] or {}).get("databaseId") in own}
     out = [f"# PR #{pr['number']}: {pr['title']}", pr.get("body") or ""]
     def who(login):
         if login == approver:
             return "承認者"
+        if login in bots:
+            return "レビュー側"
         return "実装側" if login and login.removesuffix("[bot]") == C.DEV_LOGIN.removesuffix("[bot]") else "ほかの人"
 
     for issue, replies in issues:
@@ -414,6 +421,7 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
     if reviews:
         out += ["## 直前のレビュー", reviews[-1].body]
     out += ["## 承認者のコメント"]
+    out += [c["body"] for c in comments if c["user"]["login"] == approver]
     out += [r["body"] for r in all_reviews if (r.get("user") or {}).get("login") == approver and r.get("body")]
     for n in nodes:
         c = n["comments"]["nodes"]
@@ -421,7 +429,6 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
             state = "解決済み" if n["isResolved"] else "未解決"
             out += [f"### {n['path']}:{n['line']} ({state})"]
             out += [f"**{who((x['author'] or {}).get('login'))}**: {x['body']}" for x in c]
-    own = {r.id for r in reviews}
     out += ["## ほかの人のスレッド"]
     for n in nodes:
         c = n["comments"]["nodes"]
@@ -432,7 +439,8 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
         out += [f"### {n['path']}:{n['line']}"]
         out += [f"**{who((x['author'] or {}).get('login'))}**: {x['body']}" for x in c]
     out += ["## PR のコメント"]
-    out += [f"### {c['user']['login']} ({who(c['user']['login'])})\n{c['body']}" for c in comments]
+    out += [f"### {c['user']['login']} ({who(c['user']['login'])})\n{c['body']}" for c in comments
+            if c["user"]["login"] != approver]
     out += ["## 解決を確かめるスレッド"]
     for t in threads:
         out += [f"### id={t.id} {t.path}:{t.line}"] + [f"**{a}**: {b}" for _, a, b, _ in t.comments]

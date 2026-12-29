@@ -212,7 +212,9 @@ class Approver(unittest.TestCase):
             {"number": 1, "title": "t", "body": ""}, [], [], [],
             [{"user": {"login": "boss"}, "body": "PRコメント"}, {"user": {"login": "x"}, "body": "外"}],
             "boss", [{"user": {"login": "boss"}, "body": "レビュー本文"}], nodes)
-        for expected in ("bossの発言", "直っていない", "レビュー本文", "boss (承認者)", "x (ほかの人)",
+        section = text[text.index("## 承認者のコメント"):text.index("## ほかの人のスレッド")]
+        self.assertIn("PRコメント", section)
+        for expected in ("bossの発言", "直っていない", "レビュー本文", "**承認者**", "x (ほかの人)",
                          "**実装側**",
                          "strangerの発言", "**ほかの人**"):
             self.assertIn(expected, text)
@@ -247,6 +249,25 @@ class Approval(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
+    def test_open_approver_threads_are_reported_in_the_request(self):
+        args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
+        gh = mock.Mock()
+        gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN},
+                               "commit": {"committer": {"date": T2}}}
+        gh.all.side_effect = lambda path: [raw(model="opus", at=T3)] if "reviews" in path else []
+        gh.threads.return_value = [node(("owner", T1))]
+        with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
+                r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
+                r, "sh", return_value=b"*    @owner\n"):
+            self.assertEqual(r.run(args), 0)
+        self.assertIn("未解決です", gh.comment.call_args[0][1])
+        self.assertIn("1 件", gh.comment.call_args[0][1])
+
+    def test_no_note_without_open_threads(self):
+        gh = mock.Mock()
+        r.request_approval(gh, 4, "h1", [], "boss", open_threads=0)
+        self.assertNotIn("未解決", gh.comment.call_args[0][1])
+
     def test_exit_codes(self):
         args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
         for items, code in (([raw(must=1)], 2), ([raw(commit="x", id=i) for i in range(6)], 3),
