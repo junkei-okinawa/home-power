@@ -1,0 +1,67 @@
+# pr-review
+
+PR を、実装とは別のセッションの Claude にレビューさせる ([issue #5](https://github.com/junkei-okinawa/home-power/issues/5))。
+Claude は読むだけで、GitHub への書き込みはスクリプトが行う。コード・ブランチは変えない。Approve とマージはしない。
+
+## 使い方 (実装側のセッションが実行する)
+
+```bash
+uv run --script tools/pr-review/review.py <PR番号>            # 次の段階を実行する
+uv run --script tools/pr-review/review.py <PR番号> --status   # 次にすることを見るだけ
+```
+
+PR を作ったあと、push したあと、返信したあとに実行する。junkei の指示は要らない。
+
+```mermaid
+flowchart TB
+    SO["Sonnet レビュー"] -->|"must / recommend あり"| FIX["実装側: 直して push、または理由を返信"]
+    FIX --> SO
+    SO -->|"nits だけ / 0 件"| OP["Opus 全体チェック"]
+    OP -->|"must / recommend あり"| FIX
+    OP -->|"nits だけ / 0 件"| REQ["junkei に承認を依頼するコメント"]
+```
+
+| 終了コード | 意味 | すること |
+|---|---|---|
+| 0 | 承認を依頼した (`--status` では次の段階を表示した) | junkei の承認を待つ |
+| 1 | 失敗。何も投稿していないか、投稿の途中で止まった | 表示された理由と PR を確かめる |
+| 2 | 指摘がある | 直して push するか、直さない理由をスレッドに返信して、もう一度実行する |
+| 3 | 上限 (Sonnet 6 回、Opus 2 回) | junkei に相談する |
+
+- スレッドは自分で解決しない。次のレビューが確かめて解決する。行に付けられない指摘を直さないときは、PR にコメントする
+- nits だけのためには push しない
+- 有効なレビューは、投稿者がレビュー用 App のものだけ
+- GitHub の読み取りとスレッドの解決には、App の名義で動く `~/.local/bin/gh` を使う (なければ失敗する)
+- `main` にある版だけが動く。道具を試すときは `--allow-unmerged`、投稿せずに試すときは `--dry-run sonnet`
+
+## 限界
+
+- 実装側も同じ `fvdev` ユーザーなので、レビュー用の鍵を読める。「実装側にはレビューを作れない」という保証はない
+- `/code-review` スキルは使わない (読み取りだけにするため)
+
+## 最初の設定 (junkei)
+
+1. GitHub の Settings → Developer settings → GitHub Apps → New GitHub App
+   - 名前: `farmverse-claude-review` (使われていたら別の名前でよい)。Homepage URL: このリポジトリ
+   - Webhook の Active を外す
+   - Repository permissions: **Pull requests: Read and write**、**Contents: Read-only** (Metadata は自動)。ほかは付けない
+   - Where can this GitHub App be installed: Only on this account
+2. 作成後、App ID を控え、Private keys → Generate a private key で `.pem` を保存する
+3. Install App で、`home-power` だけを選んで入れる
+4. 鍵を `fvdev` の `~/.config/farmverse/pr-review.pem` に置き、次を作る。どちらも権限は 0600
+
+   ```
+   # ~/.config/farmverse/pr-review.env
+   APP_ID=<App ID>
+   PRIVATE_KEY=~/.config/farmverse/pr-review.pem
+   ```
+
+   鍵はチャット・issue・PR に貼らない。置いたら、ダウンロードした元のファイルは消す
+
+## テスト
+
+```bash
+cd tools/pr-review && uv run --python '>=3.11' python -m unittest
+```
+
+偽の `gh`・`claude`・App を使う。実物で確かめたことは PR に書く。
