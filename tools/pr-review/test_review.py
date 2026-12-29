@@ -355,6 +355,30 @@ class Unmerged(unittest.TestCase):
         for kw in ({"status": True}, {"dry_run": "opus"}, {"allow_unmerged": False}):
             self.check("feat/x", "README.md", **kw)
 
+    def run_main(self, ref):
+        gh = mock.Mock()
+        gh.get.return_value = {"state": "open", "head": {"sha": "h1", "ref": ref}, "user": {"login": r.C.DEV_LOGIN},
+                               "commit": {"committer": {"date": T1}}}
+        gh.all.side_effect = lambda path: TOOL_FILES if "files" in path else []
+        gh.threads.return_value = []
+        app = mock.Mock(login=BOT, key_lines=[])
+        app.post.side_effect = r.ReviewError("投稿はここで止める")
+        data = {"findings": [], "summary": "s", "threads": []}
+        with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
+                r, "ReviewApp", return_value=app), mock.patch.object(
+                r, "sh", return_value=b"*    @owner\n"), mock.patch.object(r, "review", return_value=(data, "")):
+            return r.main(["4", "--allow-unmerged"]), gh, app
+
+    def test_run_refuses_before_posting(self):
+        code, gh, app = self.run_main("feat/x")
+        self.assertEqual(code, 1)
+        app.post.assert_not_called()
+        gh.comment.assert_not_called()
+
+    def test_run_posts_the_note(self):
+        _, _, app = self.run_main("tool/x")
+        self.assertIn("--allow-unmerged", app.post.call_args[0][1]["body"])
+
     def test_review_body_says_it_is_unmerged(self):
         data = {"findings": [], "summary": "s"}
         self.assertIn("--allow-unmerged", r.build_review("opus", "h1", data, "", unmerged=True)["body"])

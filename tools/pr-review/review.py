@@ -628,7 +628,7 @@ def main(argv=None):
     p.add_argument("pr", type=int)
     p.add_argument("--status", action="store_true", help="次にすることを表示するだけ")
     p.add_argument("--dry-run", choices=("sonnet", "opus"), help="指定したモデルでレビューし、投稿せずに表示する")
-    p.add_argument("--allow-unmerged", action="store_true", help="main と違う版で試す")
+    p.add_argument("--allow-unmerged", action="store_true", help="main と違う版で動かす (投稿できるのは道具を直す PR だけ)")
     try:
         return run(p.parse_args(argv))
     except ReviewError as e:
