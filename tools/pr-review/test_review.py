@@ -224,7 +224,8 @@ class Run(unittest.TestCase):
             gh.threads.return_value = []
             with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
                     r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
-                    r, "sh", return_value=b"*    @owner\n"), mock.patch.object(r, "load_custom"):
+                    r, "sh", return_value=b"*    @owner\n"), mock.patch.object(r, "C", None):
+                # 起動直後と同じ、custom を読み込んでいない状態から始める
                 self.assertEqual(r.run(args), code)
 
 

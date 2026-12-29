@@ -516,11 +516,11 @@ def request_approval(gh, number, head, comments, approver, since="", open_thread
 
 
 def run(args):
-    repo = sh(C.GH, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").decode().strip()
-    gh = GitHub(repo)
     sh("git", "fetch", "-q", "origin", "main")
     check_tool_is_main(args.allow_unmerged)
     load_custom()
+    repo = sh(C.GH, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").decode().strip()
+    gh = GitHub(repo)
     approver = C.approver(read_main)
     app = None if args.dry_run else ReviewApp(repo)
 
