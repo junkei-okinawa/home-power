@@ -111,8 +111,9 @@ class Thread:
         return not mine or mine[-1].startswith(CONFIRMED)
 
     def replied_after(self, when):
-        own = self.comments[0][1]
-        return any(a != own and t > when for _, a, _, t in self.comments[1:])
+        # 数えるのは実装側の返信だけ (公開リポジトリなので、ほかの人の返信で回数が減らないように)
+        dev = C.DEV_LOGIN.removesuffix("[bot]")
+        return any(a == dev and t > when for _, a, _, t in self.comments[1:])
 
 
 # ─── 判断 (GitHub にも claude にも触れない) ──────────────────────────────
@@ -450,7 +451,7 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
             if c["user"]["login"] != approver]
     out += ["## 解決を確かめるスレッド"]
     for t in threads:
-        out += [f"### id={t.id} {t.path}:{t.line}"] + [f"**{a}**: \n{quote(b)}" for _, a, b, _ in t.comments]
+        out += [f"### id={t.id} {t.path}:{t.line}"] + [f"**{a} ({who(a)})**: \n{quote(b)}" for _, a, b, _ in t.comments]
     return "\n\n".join(out)
 
 
