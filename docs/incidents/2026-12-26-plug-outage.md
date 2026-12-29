@@ -1,6 +1,6 @@
 # 2026-12-26 のプラグ障害
 
-FarmVerse の [docs/DESIGN.md §3](https://github.com/junkei-okinawa/FarmVerse/blob/76e49033908b9a793f4ff0b848a27251306e1aca/docs/DESIGN.md) から移した (2026-12-29)。「D2」などは、同じ文書の設計の原理、「P3」は FarmVerse の PRODUCT.md の原則の番号。
+FarmVerse の [docs/DESIGN.md §3](https://github.com/junkei-okinawa/FarmVerse/blob/76e49033908b9a793f4ff0b848a27251306e1aca/docs/DESIGN.md) から移した (2026-12-29)。「D2」などは、同じ文書の設計の原理、「P3」は FarmVerse の [PRODUCT.md](https://github.com/junkei-okinawa/FarmVerse/blob/76e49033908b9a793f4ff0b848a27251306e1aca/docs/PRODUCT.md) の原則の番号。
 
 ## 時系列
 
@@ -23,6 +23,8 @@ FarmVerse の [docs/DESIGN.md §3](https://github.com/junkei-okinawa/FarmVerse/b
 | ThinkPad が止まったことを、外から知る方法がない | D5 | ThinkPad が 5 分ごとにクラウドへ合図を送り、15 分途絶えたらクラウドから Slack に通知する。FarmVerse が扱う。設置済みで、途絶の通知が届くかは確認中 (移した時点の記載) |
 
 PR #52 は 2026-12-29 の時点で未マージ。
+
+2026-12-29 の引き継ぎの記録では、ThinkPad の見張りは 25% でオン、40% でオフで動いている。[電源システム設計 §5](../DESIGN.md) の閾値 (15% / 30%) と通知先 (LINE) は古いままで、今の動きと違う。
 
 ## 調査で学んだこと
 
