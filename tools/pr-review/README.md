@@ -43,7 +43,7 @@ flowchart TB
 
 - ブランチ名を `tool/` で始め、`tools/pr-review/` を変える PR にする。この 2 つがそろわない PR には、`--allow-unmerged` で投稿できない (終了コード 1)
 - `--status` と `--dry-run sonnet` は投稿しないので、どのブランチでも使える
-- `--allow-unmerged` で投稿したレビューには、本文に「main と違う版の道具で実行」と表示される
+- `--allow-unmerged` で投稿したレビューには、本文に「main との一致を確かめずに実行」と表示される
 - 道具を直さない PR では、`--allow-unmerged` を使わず、`main` の版で実行する
 
 これはうっかりを防ぐもので、強制ではない。条件を確かめるコードも、ブランチの版が実行される。

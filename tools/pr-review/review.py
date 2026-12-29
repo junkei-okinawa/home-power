@@ -281,7 +281,7 @@ def build_review(model, head, data, diff, unmerged=False):
         data["summary"],
     ]
     if unmerged:
-        body.insert(1, "**main と違う版の道具で実行 (`--allow-unmerged`)**")
+        body.insert(1, "**main との一致を確かめずに実行 (`--allow-unmerged`)**")
     if outside:
         body += ["### 行に付けられない指摘", *outside]
     if nits:
@@ -535,7 +535,7 @@ def check_tool_is_main(allow, here=None):
     if not expected or actual != expected or any(
         sh("git", "-C", str(here), "show", f"origin/main:./{n}") != (here / n).read_bytes() for n in expected
     ):
-        raise ReviewError("main と違う版の道具は使わない (試すときは --allow-unmerged)")
+        raise ReviewError("main と違う版の道具は使わない (道具を直す PR では --allow-unmerged。投稿せずに試すなら --dry-run も付ける)")
 
 
 def check_unmerged_allowed(gh, pr, args):
