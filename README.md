@@ -9,6 +9,8 @@
 |---|---|
 | [docs/SAFETY.md](docs/SAFETY.md) | 安全の大原則、異常があったときの手順、残っている危険。**最初に読む** |
 | [docs/DESIGN.md](docs/DESIGN.md) | 構成、制御のルール、部品 |
+| [docs/SECURITY.md](docs/SECURITY.md) | 脅威と対策 |
+| [docs/incidents/](docs/incidents/) | 障害の記録 |
 | [CLAUDE.md](CLAUDE.md) | 開発の進め方 |
 
 ## ほかのプロジェクトとのつながり
