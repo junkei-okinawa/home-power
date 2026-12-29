@@ -60,8 +60,9 @@ PROMPT = """このディレクトリの PR をレビューしてください。
 context.md の「解決を確かめるスレッド」は、すべて判定してください。直っているか、直さない理由に
 納得できるときだけ resolved を true にします。
 
-次の JSON だけを出力してください。文章は日本語です。path と line は差分の追加側を指します
-(指せないときは null)。
+次の JSON だけを出力してください。文章は日本語です。path はリポジトリ内のパス、line は head/<path> の
+ファイルの中の行番号です (diff.patch の中の行番号ではありません)。差分で追加・変更した行を
+指し、指せないときは null にします。
 {{"summary": "確かめたことと結論",
  "findings": [{{"severity": "must|recommend|nits", "path": "...", "line": 1,
                "title": "何が問題か", "detail": "何が起きるか", "fix": "直し方"}}],
