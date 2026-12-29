@@ -156,6 +156,12 @@ class Post(unittest.TestCase):
         with self.assertRaises(r.ReviewError):
             self.post(back=raw(login="someone"))
 
+    def test_nothing_is_posted_when_approver_commented_meanwhile(self):
+        self.gh.get.side_effect = [{"head": {"sha": "h1"}}]
+        with self.assertRaises(r.ReviewError):
+            r.post(self.gh, self.app, 4, "sonnet", "h1", data(), DIFF, [], lambda: False)
+        self.app.post.assert_not_called()
+
     def test_only_confirmed_threads_are_resolved(self):
         self.post(d=data(threads=[{"id": "T1", "resolved": False, "reason": "まだ"}]))
         self.gh.resolve.assert_not_called()
@@ -170,8 +176,7 @@ class Identity(unittest.TestCase):
 
 def node(*comments, resolved=False):
     return {"isResolved": resolved, "path": "a.py", "line": 2, "comments": {"nodes": [
-        {"author": {"login": a}, "createdAt": at, "originalCommit": {"oid": oid}, "body": "b"}
-        for a, at, oid in comments]}}
+        {"author": {"login": a}, "createdAt": at, "body": f"{a}の発言"} for a, at in comments]}}
 
 
 DEV = "farmverse-claude-dev"
@@ -179,21 +184,37 @@ T1, T2, T3 = "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "2026-02-03T00:00:0
 
 
 class Approver(unittest.TestCase):
-    def activity(self, nodes=(), comments=(), revs=()):
-        return r.approver_activity(list(revs), list(comments), list(nodes), "boss", "h1")
+    def activity(self, nodes=(), comments=(), revs=(), head_at="2026-01-01T00:00:00Z"):
+        return r.approver_activity(list(revs), list(comments), list(nodes), "boss", head_at)
 
-    def test_unanswered_until_reply_or_push(self):
-        self.assertEqual(self.activity([node(("boss", T1, "h1"))]), (T1, 1, 1))
-        self.assertEqual(self.activity([node(("boss", T1, "h1"), (DEV, T2, "h1"))]), (T1, 0, 1))
-        self.assertEqual(self.activity([node(("boss", T1, "h0"))]), (T1, 0, 1))
-        self.assertEqual(self.activity([node(("boss", T2, "h1"), ("stranger", T3, "h1"))]), (T2, 1, 1))
-        self.assertEqual(self.activity([node(("boss", T1, "h1"), resolved=True)]), (T1, 0, 0))
+    def test_unanswered_until_reply_or_later_commit(self):
+        self.assertEqual(self.activity([node(("boss", T1))]), (T1, 1, 1))
+        self.assertEqual(self.activity([node(("boss", T1), (DEV, T2))]), (T1, 0, 1))
+        self.assertEqual(self.activity([node(("boss", T1))], head_at=T2), (T1, 0, 1))
+        self.assertEqual(self.activity([node(("boss", T2))], head_at=T1), (T2, 1, 1))
+        self.assertEqual(self.activity([node(("boss", T2), ("stranger", T3))]), (T2, 1, 1))
+        self.assertEqual(self.activity([node(("boss", T1), resolved=True)]), (T1, 0, 0))
+
+    def test_reply_in_someone_elses_thread_counts(self):
+        self.assertEqual(self.activity([node((DEV, T1), ("boss", T2))]), (T2, 1, 1))
 
     def test_only_the_approver_counts(self):
         outsider = [{"user": {"login": "stranger"}, "created_at": T3}]
-        self.assertEqual(self.activity([node(("stranger", T1, "h1"))], outsider), ("", 0, 0))
+        self.assertEqual(self.activity([node(("stranger", T1))], outsider), ("", 0, 0))
         approved = {"user": {"login": "boss"}, "state": "APPROVED", "body": "LGTM", "submitted_at": T1}
         self.assertEqual(self.activity(revs=[approved]), ("", 0, 0))
+
+    def test_every_approver_comment_reaches_the_reviewer(self):
+        nodes = [node(("boss", T1)), node((DEV, T1), ("boss", T2), resolved=True), node(("stranger", T1))]
+        nodes[1]["comments"]["nodes"][1]["body"] = "直っていない"
+        text = r.context_text(
+            {"number": 1, "title": "t", "body": ""}, [], [], [],
+            [{"user": {"login": "boss"}, "body": "PRコメント"}, {"user": {"login": "x"}, "body": "外"}],
+            "boss", [{"user": {"login": "boss"}, "body": "レビュー本文"}], nodes)
+        for expected in ("bossの発言", "直っていない", "レビュー本文", "boss (承認者)", "x (ほかの人)",
+                         "**実装側**"):
+            self.assertIn(expected, text)
+        self.assertNotIn("strangerの発言", text)
 
     def test_decision(self):
         clean = reviews(raw(model="opus"))
@@ -225,7 +246,8 @@ class Run(unittest.TestCase):
         for items, code in (([raw(must=1)], 2), ([raw(commit="x", id=i) for i in range(6)], 3),
                             ([raw(model="opus")], 0)):
             gh = mock.Mock()
-            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN}}
+            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN},
+                                   "commit": {"committer": {"date": T1}}}
             gh.all.side_effect = lambda path, items=items: items if "reviews" in path else []
             gh.threads.return_value = []
             with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(

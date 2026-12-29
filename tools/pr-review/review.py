@@ -143,7 +143,11 @@ def own_threads(nodes, review_ids):
     return found
 
 
-def approver_activity(reviews, comments, nodes, approver, head):
+def said_by(node, login):
+    return [x for x in node["comments"]["nodes"] if (x["author"] or {}).get("login") == login]
+
+
+def approver_activity(reviews, comments, nodes, approver, head_at):
     """承認者の最後のコメントの時刻と、返信も push もないスレッドの数、未解決のスレッドの数。"""
     dev = C.DEV_LOGIN.removesuffix("[bot]")
     times = [c["created_at"] for c in comments if c["user"]["login"] == approver]
@@ -151,15 +155,15 @@ def approver_activity(reviews, comments, nodes, approver, head):
               and r.get("state") in ("COMMENTED", "CHANGES_REQUESTED") and r.get("body")]
     unanswered = unresolved = 0
     for n in nodes:
-        c = n["comments"]["nodes"]
-        said = [x for x in c if (x["author"] or {}).get("login") == approver]
+        said = said_by(n, approver)
         times += [x["createdAt"] for x in said]
-        if n["isResolved"] or not c or (c[0]["author"] or {}).get("login") != approver:
+        if n["isResolved"] or not said:
             continue
         unresolved += 1
         last = said[-1]
-        replied = any((x["author"] or {}).get("login") == dev and x["createdAt"] > last["createdAt"] for x in c)
-        pushed = (last.get("originalCommit") or {}).get("oid") not in (None, head)
+        replied = any(x["createdAt"] > last["createdAt"] for x in said_by(n, dev))
+        # コミットの日時で比べる。コメントより前に作ったコミットは、対応に数えない (迷う側は未対応)
+        pushed = head_at > last["createdAt"]
         unanswered += not (replied or pushed)
     return max(times, default=""), unanswered, unresolved
 
@@ -302,7 +306,7 @@ class GitHub:
           repository(owner:$owner,name:$name){pullRequest(number:$number){
             reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}
               nodes{id isResolved path line comments(first:100){nodes{
-                databaseId body createdAt author{login} pullRequestReview{databaseId} originalCommit{oid}}}}}}}}"""
+                databaseId body createdAt author{login} pullRequestReview{databaseId}}}}}}}}"""
         nodes, cursor = [], None
         while True:
             args = [C.GH, "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}",
@@ -410,7 +414,7 @@ def context_text(pr, issues, reviews, threads, comments, approver, all_reviews, 
     out += [r["body"] for r in all_reviews if (r.get("user") or {}).get("login") == approver and r.get("body")]
     for n in nodes:
         c = n["comments"]["nodes"]
-        if c and (c[0]["author"] or {}).get("login") == approver:
+        if said_by(n, approver):
             state = "解決済み" if n["isResolved"] else "未解決"
             out += [f"### {n['path']}:{n['line']} ({state})"]
             out += [f"**{who((x['author'] or {}).get('login'))}**: {x['body']}" for x in c]
@@ -458,13 +462,15 @@ def review(gh, pr, model, reviews, threads, comments, *approver_view):
     return parse_result(text, {t.id for t in threads}), diff
 
 
-def post(gh, app, number, model, head, data, diff, threads):
+def post(gh, app, number, model, head, data, diff, threads, unchanged=lambda: True):
     payload = build_review(model, head, data, diff)
     replies = {t["id"]: quiet(f"{CONFIRMED if t['resolved'] else UNCONFIRMED}: {t['reason']}")
                for t in data["threads"]}
     check_secrets(json.dumps([payload, replies], ensure_ascii=False), app.key_lines)
     if gh.get(f"pulls/{number}")["head"]["sha"] != head:
         raise ReviewError("レビュー中に PR の先頭が変わった。もう一度実行する")
+    if not unchanged():
+        raise ReviewError("レビュー中に承認者のコメントが付いた。もう一度実行する")
     posted = app.post(f"pulls/{number}/reviews", payload)
     back = gh.get(f"pulls/{number}/reviews/{posted['id']}")
     if not valid_reviews([back], app.login) or back["commit_id"] != head:
@@ -516,6 +522,13 @@ def request_approval(gh, number, head, comments, approver, since="", open_thread
                        f"Opus の全体チェックで must と recommend が 0 件です。{note}")
 
 
+def look(gh, number, approver, head_at):
+    """PR のコメントとレビュー、スレッド、承認者の動き。"""
+    comments = gh.all(f"issues/{number}/comments")
+    all_reviews, nodes = gh.all(f"pulls/{number}/reviews"), gh.threads(number)
+    return comments, all_reviews, nodes, approver_activity(all_reviews, comments, nodes, approver, head_at)
+
+
 def run(args):
     sh("git", "fetch", "-q", "origin", "main")
     check_tool_is_main(args.allow_unmerged)
@@ -530,11 +543,11 @@ def run(args):
         if pr["state"] != "open":
             raise ReviewError("PR が開いていない")
         head = pr["head"]["sha"]
-        comments = gh.all(f"issues/{args.pr}/comments")
-        all_reviews, nodes = gh.all(f"pulls/{args.pr}/reviews"), gh.threads(args.pr)
+        head_at = gh.get(f"commits/{head}")["commit"]["committer"]["date"]
+        comments, all_reviews, nodes, activity = look(gh, args.pr, approver, head_at)
+        approver_at, unanswered, open_threads = activity
         reviews = valid_reviews(all_reviews, app.login) if app else []
         threads = own_threads(nodes, {r.id for r in reviews})
-        approver_at, unanswered, open_threads = approver_activity(all_reviews, comments, nodes, approver, head)
         said = max((c["created_at"] for c in comments if c["user"]["login"] == pr["user"]["login"]
                     and not c["body"].startswith("<!-- pr-review")), default="")
         action, why = decide(reviews, head, threads, said, approver_at, unanswered)
@@ -555,7 +568,8 @@ def run(args):
             check_secrets(json.dumps(payload, ensure_ascii=False))
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
-        post(gh, app, args.pr, action, head, data, diff, threads)
+        post(gh, app, args.pr, action, head, data, diff, threads,
+             lambda: look(gh, args.pr, approver, head_at)[3][0] == approver_at)
 
 
 def main(argv=None):
