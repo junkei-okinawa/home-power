@@ -1,4 +1,4 @@
-"""偽の gh・claude・App を使う。実物の GitHub と claude では未確認の部分は README を参照。"""
+"""偽の gh・claude・App を使う。実物の GitHub と claude で確かめたことは、各 PR の説明にある。"""
 
 import argparse
 import json
@@ -9,6 +9,7 @@ from unittest import mock
 
 import review as r
 
+r.load_custom()
 BOT = "farmverse-claude-review[bot]"
 DIFF = """diff --git a/a.py b/a.py
 --- a/a.py
@@ -158,21 +159,57 @@ class Post(unittest.TestCase):
 
 class Identity(unittest.TestCase):
     def test_gh_is_the_app_wrapper_not_from_path(self):
-        self.assertTrue(r.GH.endswith("/.local/bin/gh"))
+        self.assertTrue(r.C.GH.endswith("/.local/bin/gh"))
+
+
+def node(*comments, resolved=False):
+    return {"isResolved": resolved, "path": "a.py", "line": 2, "comments": {"nodes": [
+        {"author": {"login": a}, "createdAt": at, "originalCommit": {"oid": oid}, "body": "b"}
+        for a, at, oid in comments]}}
+
+
+DEV = "farmverse-claude-dev"
+T1, T2, T3 = "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "2026-02-03T00:00:00Z"
+
+
+class Approver(unittest.TestCase):
+    def activity(self, nodes=(), comments=(), revs=()):
+        return r.approver_activity(list(revs), list(comments), list(nodes), "boss", "h1")
+
+    def test_unanswered_until_reply_or_push(self):
+        self.assertEqual(self.activity([node(("boss", T1, "h1"))]), (T1, 1, 1))
+        self.assertEqual(self.activity([node(("boss", T1, "h1"), (DEV, T2, "h1"))]), (T1, 0, 1))
+        self.assertEqual(self.activity([node(("boss", T1, "h0"))]), (T1, 0, 1))
+        self.assertEqual(self.activity([node(("boss", T2, "h1"), ("stranger", T3, "h1"))]), (T2, 1, 1))
+        self.assertEqual(self.activity([node(("boss", T1, "h1"), resolved=True)]), (T1, 0, 0))
+
+    def test_only_the_approver_counts(self):
+        outsider = [{"user": {"login": "stranger"}, "created_at": T3}]
+        self.assertEqual(self.activity([node(("stranger", T1, "h1"))], outsider), ("", 0, 0))
+        approved = {"user": {"login": "boss"}, "state": "APPROVED", "body": "LGTM", "submitted_at": T1}
+        self.assertEqual(self.activity(revs=[approved]), ("", 0, 0))
+
+    def test_decision(self):
+        clean = reviews(raw(model="opus"))
+        self.assertEqual(r.decide(clean, "h1", [], unanswered=1)[0], "fix")
+        self.assertEqual(r.decide(clean, "h1", [], approver_at=T1)[0], "sonnet")
+
+    def test_limits_restart_after_approver_comment(self):
+        used = reviews(*[raw(model="opus", commit="old", id=i) for i in range(2)], raw(id=9, at=T3))
+        self.assertEqual(r.decide(used, "h1", [])[0], "limit")
+        self.assertEqual(r.decide(used, "h1", [], approver_at=T2)[0], "opus")
 
 
 class Approval(unittest.TestCase):
-    def comment(self, login, body):
-        return {"user": {"login": login}, "body": body}
+    def comment(self, login, body, at=T2):
+        return {"user": {"login": login}, "body": body, "created_at": at}
 
-    def test_only_our_own_request_counts(self):
-        marker = r.APPROVAL_MARKER.format("h1")
-        for comment, posted in ((self.comment("someone", marker), 1),
-                                (self.comment(r.DEV_LOGIN, "引用 " + marker), 1),
-                                (self.comment(r.DEV_LOGIN, marker), 0)):
+    def test_only_our_own_recent_request_counts(self):
+        marker, dev = r.APPROVAL_MARKER.format("h1"), r.C.DEV_LOGIN
+        for comment, posted in ((self.comment("someone", marker), 1), (self.comment(dev, "引用 " + marker), 1),
+                                (self.comment(dev, marker, T1), 1), (self.comment(dev, marker, T3), 0)):
             gh = mock.Mock()
-            with mock.patch.object(r, "sh", return_value=b"*    @owner\n"):
-                r.request_approval(gh, 4, "h1", [comment])
+            r.request_approval(gh, 4, "h1", [comment], "boss", since=T2)
             self.assertEqual(gh.comment.call_count, posted, comment)
 
 
@@ -182,13 +219,34 @@ class Run(unittest.TestCase):
         for items, code in (([raw(must=1)], 2), ([raw(commit="x", id=i) for i in range(6)], 3),
                             ([raw(model="opus")], 0)):
             gh = mock.Mock()
-            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.DEV_LOGIN}}
+            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN}}
             gh.all.side_effect = lambda path, items=items: items if "reviews" in path else []
             gh.threads.return_value = []
             with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
                     r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
-                    r, "sh", return_value=b"*    @owner\n"):
+                    r, "sh", return_value=b"*    @owner\n"), mock.patch.object(r, "load_custom"):
                 self.assertEqual(r.run(args), code)
+
+
+class Custom(unittest.TestCase):
+    def test_not_loaded_when_different_from_main(self):
+        args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=False)
+        with mock.patch.object(r, "sh", return_value=b"o/r"), mock.patch.object(
+                r, "check_tool_is_main", side_effect=r.ReviewError("違う")), mock.patch.object(
+                r, "load_custom") as load, self.assertRaises(r.ReviewError):
+            r.run(args)
+        load.assert_not_called()
+
+    def test_loaded_from_source_not_from_cache(self):
+        original = r.C
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "custom.py").write_text("VALUE = 1\n")
+                r.load_custom(Path(d))
+                self.assertEqual(r.C.VALUE, 1)
+                self.assertFalse((Path(d) / "__pycache__").exists())
+        finally:
+            r.C = original
 
 
 class Files(unittest.TestCase):
