@@ -205,6 +205,12 @@ class Approver(unittest.TestCase):
     def test_reply_in_someone_elses_thread_counts(self):
         self.assertEqual(self.activity([node((DEV, T1), ("boss", T2))]), (T2, 1, 1))
 
+    def test_reply_in_approver_thread_triggers_a_new_review(self):
+        said = r.author_said_at([], [node(("boss", T1), (DEV, T3))], "boss", r.C.DEV_LOGIN)
+        self.assertEqual(said, T3)
+        self.assertEqual(r.decide(reviews(raw(must=1, at=T2)), "h1", [], said, approver_at=T1)[0], "sonnet")
+        self.assertEqual(r.author_said_at([], [node(("stranger", T1), (DEV, T3))], "boss", r.C.DEV_LOGIN), "")
+
     def test_only_the_approver_counts(self):
         outsider = [{"user": {"login": "stranger"}, "created_at": T3}]
         self.assertEqual(self.activity([node(("stranger", T1))], outsider), ("", 0, 0))

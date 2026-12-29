@@ -174,6 +174,15 @@ def approver_activity(reviews, comments, nodes, approver, head_at):
     return max(times, default=""), unanswered, unresolved
 
 
+def author_said_at(comments, nodes, approver, author):
+    """実装側の最後の発言。PR のコメントと、承認者が発言したスレッドへの返信。"""
+    times = [c["created_at"] for c in comments
+             if c["user"]["login"] == author and not c["body"].startswith("<!-- pr-review")]
+    dev = C.DEV_LOGIN.removesuffix("[bot]")
+    times += [x["createdAt"] for n in nodes if said_by(n, approver) for x in said_by(n, dev)]
+    return max(times, default="")
+
+
 def decide(reviews, head, threads, last_author_comment="", approver_at="", unanswered=0):
     """次にすること: ("sonnet"|"opus"|"request_approval"|"fix"|"limit", 理由)。"""
 
@@ -577,8 +586,7 @@ def run(args):
         approver_at, unanswered, open_threads = activity
         reviews = valid_reviews(all_reviews, app.login) if app else []
         threads = own_threads(nodes, {r.id for r in reviews}, approver)
-        said = max((c["created_at"] for c in comments if c["user"]["login"] == pr["user"]["login"]
-                    and not c["body"].startswith("<!-- pr-review")), default="")
+        said = author_said_at(comments, nodes, approver, pr["user"]["login"])
         action, why = decide(reviews, head, threads, said, approver_at, unanswered)
         if args.dry_run:
             action = args.dry_run
