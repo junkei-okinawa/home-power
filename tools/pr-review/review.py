@@ -261,7 +261,7 @@ def quiet(text):
     return text.replace("@", "@\u200b").replace("<!--", "&lt;!--")
 
 
-def build_review(model, head, data, diff):
+def build_review(model, head, data, diff, unmerged=False):
     ok = commentable_lines(diff)
     count = {s: sum(f["severity"] == s for f in data["findings"]) for s in ("must", "recommend", "nits")}
     comments, outside, nits = [], [], []
@@ -280,6 +280,8 @@ def build_review(model, head, data, diff):
         f"対象: `{head[:7]}` / must {count['must']}、recommend {count['recommend']}、nits {count['nits']}",
         data["summary"],
     ]
+    if unmerged:
+        body.insert(1, "**main との一致を確かめずに実行 (`--allow-unmerged`)**")
     if outside:
         body += ["### 行に付けられない指摘", *outside]
     if nits:
@@ -500,8 +502,8 @@ def review(gh, pr, model, reviews, threads, comments, *approver_view):
     return parse_result(text, {t.id for t in threads}), diff
 
 
-def post(gh, app, number, model, head, data, diff, threads, unchanged=lambda: True):
-    payload = build_review(model, head, data, diff)
+def post(gh, app, number, model, head, data, diff, threads, unchanged=lambda: True, unmerged=False):
+    payload = build_review(model, head, data, diff, unmerged)
     replies = {t["id"]: quiet(f"{CONFIRMED if t['resolved'] else UNCONFIRMED}: {t['reason']}")
                for t in data["threads"]}
     check_secrets(json.dumps([payload, replies], ensure_ascii=False), app.key_lines)
@@ -533,7 +535,18 @@ def check_tool_is_main(allow, here=None):
     if not expected or actual != expected or any(
         sh("git", "-C", str(here), "show", f"origin/main:./{n}") != (here / n).read_bytes() for n in expected
     ):
-        raise ReviewError("main と違う版の道具は使わない (試すときは --allow-unmerged)")
+        raise ReviewError("main と違う版の道具は使わない (道具を直す PR では --allow-unmerged。投稿せずに試すなら --dry-run も付ける)")
+
+
+def check_unmerged_allowed(gh, pr, args):
+    """main と違う版で投稿できるのは、道具を直す PR だけ。うっかりを防ぐもので、強制ではない。"""
+    if not args.allow_unmerged or args.status or args.dry_run:
+        return
+    if pr["head"]["ref"].startswith(C.TOOL_BRANCH) and any(
+            f["filename"].startswith(C.TOOL_DIR) for f in gh.all(f"pulls/{args.pr}/files")):
+        return
+    raise ReviewError(f"--allow-unmerged で投稿できるのは、ブランチ名が {C.TOOL_BRANCH} で始まり、"
+                      f"{C.TOOL_DIR} を変える PR だけ")
 
 
 def read_main(path):
@@ -580,6 +593,7 @@ def run(args):
         pr = gh.get(f"pulls/{args.pr}")
         if pr["state"] != "open":
             raise ReviewError("PR が開いていない")
+        check_unmerged_allowed(gh, pr, args)
         head = pr["head"]["sha"]
         head_at = gh.get(f"commits/{head}")["commit"]["committer"]["date"]
         comments, all_reviews, nodes, activity = look(gh, args.pr, approver, head_at)
@@ -606,7 +620,7 @@ def run(args):
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
         post(gh, app, args.pr, action, head, data, diff, threads,
-             lambda: look(gh, args.pr, approver, head_at)[3][0] == approver_at)
+             lambda: look(gh, args.pr, approver, head_at)[3][0] == approver_at, args.allow_unmerged)
 
 
 def main(argv=None):
@@ -614,7 +628,7 @@ def main(argv=None):
     p.add_argument("pr", type=int)
     p.add_argument("--status", action="store_true", help="次にすることを表示するだけ")
     p.add_argument("--dry-run", choices=("sonnet", "opus"), help="指定したモデルでレビューし、投稿せずに表示する")
-    p.add_argument("--allow-unmerged", action="store_true", help="main と違う版で試す")
+    p.add_argument("--allow-unmerged", action="store_true", help="main と違う版で動かす (投稿できるのは道具を直す PR だけ)")
     try:
         return run(p.parse_args(argv))
     except ReviewError as e:
