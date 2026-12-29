@@ -29,6 +29,12 @@ DEV_LOGIN = "farmverse-claude-dev[bot]"
 CONFIG = Path.home() / ".config/farmverse/pr-review.env"
 
 
+# ─── 道具を変えるとき ──────────────────────────────────────────────────────
+# main と違う版で投稿できるのは、このブランチ名で、このディレクトリを変える PR だけ
+TOOL_BRANCH = "tool/"
+TOOL_DIR = "tools/pr-review/"
+
+
 # ─── 承認 ────────────────────────────────────────────────────────────────
 def approver(read_main):
     """承認者のログイン名。read_main(path) は main の版の中身を返す。"""

@@ -278,13 +278,16 @@ class Approval(unittest.TestCase):
             self.assertEqual(gh.comment.call_count, posted, comment)
 
 
+TOOL_FILES = [{"filename": "tools/pr-review/review.py"}]
+
+
 class Run(unittest.TestCase):
     def test_open_approver_threads_are_reported_in_the_request(self):
         args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
         gh = mock.Mock()
-        gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN},
+        gh.get.return_value = {"state": "open", "head": {"sha": "h1", "ref": "tool/x"}, "user": {"login": r.C.DEV_LOGIN},
                                "commit": {"committer": {"date": T2}}}
-        gh.all.side_effect = lambda path: [raw(model="opus", at=T3)] if "reviews" in path else []
+        gh.all.side_effect = lambda path: TOOL_FILES if "files" in path else [raw(model="opus", at=T3)] if "reviews" in path else []
         gh.threads.return_value = [node(("owner", T1))]
         with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
                 r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
@@ -296,9 +299,9 @@ class Run(unittest.TestCase):
     def test_no_request_when_approval_is_not_required(self):
         args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
         gh = mock.Mock()
-        gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN},
+        gh.get.return_value = {"state": "open", "head": {"sha": "h1", "ref": "tool/x"}, "user": {"login": r.C.DEV_LOGIN},
                                "commit": {"committer": {"date": T1}}}
-        gh.all.side_effect = lambda path: [raw(model="opus", at=T3)] if "reviews" in path else []
+        gh.all.side_effect = lambda path: TOOL_FILES if "files" in path else [raw(model="opus", at=T3)] if "reviews" in path else []
         gh.threads.return_value = []
         original = r.load_custom
 
@@ -323,15 +326,40 @@ class Run(unittest.TestCase):
         for items, code in (([raw(must=1)], 2), ([raw(commit="x", id=i) for i in range(6)], 3),
                             ([raw(model="opus")], 0)):
             gh = mock.Mock()
-            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.C.DEV_LOGIN},
+            gh.get.return_value = {"state": "open", "head": {"sha": "h1", "ref": "tool/x"}, "user": {"login": r.C.DEV_LOGIN},
                                    "commit": {"committer": {"date": T1}}}
-            gh.all.side_effect = lambda path, items=items: items if "reviews" in path else []
+            gh.all.side_effect = lambda path, items=items: TOOL_FILES if "files" in path else items if "reviews" in path else []
             gh.threads.return_value = []
             with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
                     r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
                     r, "sh", return_value=b"*    @owner\n"), mock.patch.object(r, "C", None):
                 # 起動直後と同じ、custom を読み込んでいない状態から始める
                 self.assertEqual(r.run(args), code)
+
+
+class Unmerged(unittest.TestCase):
+    def check(self, ref, filename, **kw):
+        args = argparse.Namespace(**{"pr": 4, "status": False, "dry_run": None, "allow_unmerged": True, **kw})
+        gh = mock.Mock()
+        gh.all.return_value = [{"filename": filename}]
+        r.check_unmerged_allowed(gh, {"head": {"ref": ref}}, args)
+
+    def test_only_tool_prs_can_post(self):
+        self.check("tool/x", "tools/pr-review/review.py")
+        for ref, filename in (("tool/x", "docs/SAFETY.md"), ("feat/x", "tools/pr-review/review.py"),
+                              ("feat/tool/x", "tools/pr-review/review.py")):
+            with self.assertRaises(r.ReviewError):
+                self.check(ref, filename)
+
+    def test_no_restriction_without_posting_unmerged(self):
+        for kw in ({"status": True}, {"dry_run": "opus"}, {"allow_unmerged": False}):
+            self.check("feat/x", "README.md", **kw)
+
+    def test_review_body_says_it_is_unmerged(self):
+        data = {"findings": [], "summary": "s"}
+        self.assertIn("--allow-unmerged", r.build_review("opus", "h1", data, "", unmerged=True)["body"])
+        self.assertNotIn("--allow-unmerged", r.build_review("opus", "h1", data, "")["body"])
+        self.assertTrue(r.build_review("opus", "h1", data, "", unmerged=True)["body"].startswith("<!-- pr-review model="))
 
 
 class Custom(unittest.TestCase):
