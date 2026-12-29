@@ -9,13 +9,18 @@ Claude には読み取りだけをさせ、GitHub への書き込みはこのス
 使い方は同じディレクトリの README.md。
 """
 
+import sys
+
+# 一致を確かめる前に、このディレクトリのファイル (json.py など) が読み込まれないようにする
+if __name__ == "__main__":
+    del sys.path[0]
+
 import argparse
 import base64
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.error
@@ -27,6 +32,8 @@ LIMITS = {"sonnet": 6, "opus": 2}
 TIMEOUT = 1800
 # PATH で探さない。素の gh が選ばれると、App でない名義で書き込みうる
 GH = str(Path.home() / ".local/bin/gh")
+DEV_LOGIN = "farmverse-claude-dev[bot]"
+CONFIRMED, UNCONFIRMED = "対応を確認しました", "まだ解決していません"
 CONFIG = Path.home() / ".config/farmverse/pr-review.env"
 MARKER = re.compile(r"\A<!-- pr-review model=(sonnet|opus) must=(\d+) recommend=(\d+) -->")
 APPROVAL_MARKER = "<!-- pr-review-approval-request sha={} -->"
@@ -102,6 +109,14 @@ class Thread:
     line: int | None
     comments: list  # [(review_id, author, body, created_at)]
 
+    def missed_by(self, review):
+        """review の投稿のあと、返信か解決が終わらなかったスレッドか。"""
+        first_review, own = self.comments[0][:2]
+        if first_review == review.id:
+            return False
+        mine = [b for _, a, b, t in self.comments[1:] if a == own and t >= review.submitted_at]
+        return not mine or mine[-1].startswith(CONFIRMED)
+
     def replied_after(self, when):
         own = self.comments[0][1]
         return any(a != own and t > when for _, a, _, t in self.comments[1:])
@@ -151,6 +166,8 @@ def decide(reviews, head, threads, last_author_comment=""):
     if not on_head:
         return run("sonnet", "先頭のコミットは未レビュー")
     last = on_head[-1]
+    if any(t.missed_by(last) for t in threads):
+        return run(last.model, "前回の返信か解決が途中で止まった")
     if any(t.replied_after(last.submitted_at) for t in threads) or (
         not last.clean and last_author_comment > last.submitted_at
     ):
@@ -190,8 +207,9 @@ def parse_result(text, thread_ids):
             assert all(isinstance(f[k], str) for k in ("title", "detail", "fix"))
             assert f.get("path") is None or isinstance(f["path"], str)
             assert f.get("line") is None or type(f["line"]) is int
+        assert sorted(t["id"] for t in data["threads"]) == sorted(thread_ids)  # 漏れと重複は不合格
         for t in data["threads"]:
-            assert t["id"] in thread_ids and type(t["resolved"]) is bool and isinstance(t["reason"], str)
+            assert type(t["resolved"]) is bool and isinstance(t["reason"], str)
     except (ValueError, KeyError, TypeError, AssertionError) as e:
         raise ReviewError(f"出力の形が違う: {e!r}") from e
     return data
@@ -212,7 +230,8 @@ def build_review(model, head, data, diff):
     count = {s: sum(f["severity"] == s for f in data["findings"]) for s in ("must", "recommend", "nits")}
     comments, outside, nits = [], [], []
     for f in data["findings"]:
-        where = f"`{f['path']}:{f['line']}` " if f.get("path") else ""
+        line = f":{f['line']}" if f.get("line") else ""
+        where = f"`{f['path']}{line}` " if f.get("path") else ""
         text = f"**[{f['severity']}]** {f['title']}\n\n**起きること**: {f['detail']}\n\n**直し方**: {f['fix']}"
         if f["severity"] == "nits":
             nits.append(f"- {where}{f['title']}: {f['fix']}")
@@ -380,7 +399,7 @@ def run_claude(model, rules, workdir):
             capture_output=True, text=True, timeout=TIMEOUT,
         )
         out = json.loads(p.stdout)
-    except (subprocess.TimeoutExpired, ValueError) as e:
+    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         raise ReviewError(f"claude の実行に失敗: {type(e).__name__}") from e
     if p.returncode or out.get("is_error"):
         raise ReviewError(f"claude の実行に失敗: {str(out.get('result'))[:300]}")
@@ -406,7 +425,7 @@ def review(gh, pr, model, reviews, threads, comments):
 
 def post(gh, app, number, model, head, data, diff, threads):
     payload = build_review(model, head, data, diff)
-    replies = {t["id"]: quiet(f"{'対応を確認しました' if t['resolved'] else 'まだ解決していません'}: {t['reason']}")
+    replies = {t["id"]: quiet(f"{CONFIRMED if t['resolved'] else UNCONFIRMED}: {t['reason']}")
                for t in data["threads"]}
     check_secrets(json.dumps([payload, replies], ensure_ascii=False), app.key_lines)
     if gh.get(f"pulls/{number}")["head"]["sha"] != head:
@@ -423,14 +442,30 @@ def post(gh, app, number, model, head, data, diff, threads):
     print(f"投稿した: review {posted['id']} ({model}, {head[:7]})")
 
 
-def check_tool_is_main(allow):
-    here = Path(__file__).resolve()
-    try:
-        same = sh("git", "-C", str(here.parent), "show", "origin/main:tools/pr-review/review.py") == here.read_bytes()
-    except ReviewError:
-        same = False
-    if not same and not allow:
+def check_tool_is_main(allow, here=None):
+    """このディレクトリの全ファイルが main と同じか (余分なファイルも不可)。"""
+    if allow:
+        return
+    here = here or Path(__file__).resolve().parent
+    names = sh("git", "-C", str(here), "ls-tree", "-r", "-z", "--name-only", "origin/main", "--", ".")
+    expected = {os.fsdecode(n) for n in names.split(b"\0") if n}
+    actual = {str(p.relative_to(here)) for p in here.rglob("*")
+              if not p.is_dir() and "__pycache__" not in p.parts}
+    if not expected or actual != expected or any(
+        sh("git", "-C", str(here), "show", f"origin/main:./{n}") != (here / n).read_bytes() for n in expected
+    ):
         raise ReviewError("main と違う版の道具は使わない (試すときは --allow-unmerged)")
+
+
+def request_approval(gh, number, head, comments):
+    """依頼済みかは、実装側の App が書いた、目印で始まるコメントだけで判定する。"""
+    marker = APPROVAL_MARKER.format(head)
+    if any(c["user"]["login"] == DEV_LOGIN and c["body"].startswith(marker) for c in comments):
+        return
+    owners = sh("git", "show", "origin/main:.github/CODEOWNERS").decode()
+    approver = re.search(r"^\*\s+(@[\w-]+)", owners, re.M)[1]
+    gh.comment(number, f"{marker}\n{approver} 承認をお願いします。`{head[:7]}` は "
+                       "Opus の全体チェックで must と recommend が 0 件です。")
 
 
 def run(args):
@@ -457,12 +492,7 @@ def run(args):
         if args.status or action in ("fix", "limit"):
             return {"limit": 3, "fix": 2}.get(action, 0)
         if action == "request_approval":
-            marker = APPROVAL_MARKER.format(head)
-            if not any(marker in c["body"] for c in comments):
-                owners = sh("git", "show", "origin/main:.github/CODEOWNERS").decode()
-                approver = re.search(r"^\*\s+(@[\w-]+)", owners, re.M)[1]
-                gh.comment(args.pr, f"{marker}\n{approver} 承認をお願いします。`{head[:7]}` は "
-                                    "Opus の全体チェックで must と recommend が 0 件です。")
+            request_approval(gh, args.pr, head, comments)
             return 0
         data, diff = review(gh, pr, action, reviews, threads, comments)
         if args.dry_run:

@@ -1,7 +1,10 @@
 """偽の gh・claude・App を使う。実物の GitHub と claude では未確認の部分は README を参照。"""
 
+import argparse
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import review as r
@@ -32,6 +35,11 @@ def thread(reply_at=None):
     if reply_at:
         comments.append((2, "farmverse-claude-dev", "直した", reply_at))
     return r.Thread("T1", 10, "a.py", 2, comments)
+
+
+def old_thread(*replies):
+    first = (99, "farmverse-claude-review", "指摘", "2025-12-31T00:00:00Z")
+    return r.Thread("T0", 9, "a.py", 2, [first, *replies])
 
 
 def data(findings=(), threads=()):
@@ -72,6 +80,20 @@ class Decide(unittest.TestCase):
         later = "2026-01-02T00:00:00Z"
         self.assertEqual(self.next(reviews(raw(must=1)), [thread(later)]), "sonnet")
         self.assertEqual(self.next(reviews(raw(must=1)), said=later), "sonnet")
+
+    def test_interrupted_reply_or_resolve_is_retried(self):
+        revs, at = reviews(raw(must=1)), "2026-01-01T00:00:01Z"
+        self.assertEqual(self.next(revs, [old_thread()]), "sonnet")  # 返信が無い
+        confirmed = (1, "farmverse-claude-review", r.CONFIRMED + ": ok", at)
+        self.assertEqual(self.next(revs, [old_thread(confirmed)]), "sonnet")  # 解決が失敗
+        rejected = (1, "farmverse-claude-review", r.UNCONFIRMED + ": まだ", at)
+        self.assertEqual(self.next(revs, [old_thread(rejected)]), "fix")
+
+    def test_every_thread_must_be_judged(self):
+        one = {"id": "T1", "resolved": True, "reason": ""}
+        for threads in ([], [one, one]):
+            with self.assertRaises(r.ReviewError):
+                r.parse_result(json.dumps(data(threads=threads)), {"T1", "T2"})
 
     def test_limits(self):
         self.assertEqual(self.next(reviews(*[raw(commit="old", id=i) for i in range(6)])), "limit")
@@ -137,6 +159,62 @@ class Post(unittest.TestCase):
 class Identity(unittest.TestCase):
     def test_gh_is_the_app_wrapper_not_from_path(self):
         self.assertTrue(r.GH.endswith("/.local/bin/gh"))
+
+
+class Approval(unittest.TestCase):
+    def comment(self, login, body):
+        return {"user": {"login": login}, "body": body}
+
+    def test_only_our_own_request_counts(self):
+        marker = r.APPROVAL_MARKER.format("h1")
+        for comment, posted in ((self.comment("someone", marker), 1),
+                                (self.comment(r.DEV_LOGIN, "引用 " + marker), 1),
+                                (self.comment(r.DEV_LOGIN, marker), 0)):
+            gh = mock.Mock()
+            with mock.patch.object(r, "sh", return_value=b"*    @owner\n"):
+                r.request_approval(gh, 4, "h1", [comment])
+            self.assertEqual(gh.comment.call_count, posted, comment)
+
+
+class Run(unittest.TestCase):
+    def test_exit_codes(self):
+        args = argparse.Namespace(pr=4, status=False, dry_run=None, allow_unmerged=True)
+        for items, code in (([raw(must=1)], 2), ([raw(commit="x", id=i) for i in range(6)], 3),
+                            ([raw(model="opus")], 0)):
+            gh = mock.Mock()
+            gh.get.return_value = {"state": "open", "head": {"sha": "h1"}, "user": {"login": r.DEV_LOGIN}}
+            gh.all.side_effect = lambda path, items=items: items if "reviews" in path else []
+            gh.threads.return_value = []
+            with mock.patch.object(r, "GitHub", return_value=gh), mock.patch.object(
+                    r, "ReviewApp", return_value=mock.Mock(login=BOT)), mock.patch.object(
+                    r, "sh", return_value=b"*    @owner\n"):
+                self.assertEqual(r.run(args), code)
+
+
+class Files(unittest.TestCase):
+    def test_symlinks_are_not_exported(self):
+        def fake(*args, **_):
+            if "ls-tree" in args:
+                return b"100644 blob a1\tok.txt\x00120000 blob b2\tlink\x00"
+            return b"content"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "sh", side_effect=fake):
+            r.export_head("h1", Path(d))
+            self.assertEqual([p.name for p in Path(d).iterdir()], ["ok.txt"])
+
+    def test_tool_must_equal_main(self):
+        def fake(*args, **_):
+            return b"review.py\x00" if "ls-tree" in args else b"same"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "sh", side_effect=fake):
+            here = Path(d)
+            (here / "review.py").write_bytes(b"same")
+            r.check_tool_is_main(False, here)
+            (here / "json.py").write_bytes(b"x")
+            with self.assertRaises(r.ReviewError):
+                r.check_tool_is_main(False, here)
+            (here / "json.py").unlink()
+            (here / "review.py").write_bytes(b"changed")
+            with self.assertRaises(r.ReviewError):
+                r.check_tool_is_main(False, here)
 
 
 class Claude(unittest.TestCase):
