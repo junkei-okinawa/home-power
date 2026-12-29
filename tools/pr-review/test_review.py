@@ -125,6 +125,12 @@ class Output(unittest.TestCase):
             with self.assertRaises(r.ReviewError, msg=bad):
                 r.parse_result(bad, {"T1"})
 
+    def test_threads_may_be_omitted_only_when_there_are_none(self):
+        text = json.dumps({"summary": "ok", "findings": []})
+        self.assertEqual(r.parse_result(text, set())["threads"], [])
+        with self.assertRaises(r.ReviewError):
+            r.parse_result(text, {"T1"})
+
     def test_secrets_are_rejected(self):
         for bad in ("-----BEGIN RSA PRIVATE KEY-----", "ghs_" + "a" * 36, "A" * 40):
             with self.assertRaises(r.ReviewError):

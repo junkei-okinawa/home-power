@@ -217,6 +217,7 @@ def parse_result(text, thread_ids):
         raise ReviewError("出力に JSON がない")
     try:
         data = json.loads(match[0])
+        data.setdefault("threads", [])  # 対象がないと省かれることがある。対象があれば下で不合格
         assert isinstance(data["summary"], str) and data["summary"].strip()
         for f in data["findings"]:
             assert f["severity"] in ("must", "recommend", "nits")
