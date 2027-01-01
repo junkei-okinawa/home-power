@@ -79,7 +79,7 @@ uvx mpremote connect $PORT soft-reset mount "$run" exec 'import river; river.set
 ## テスト
 
 ```bash
-uv run python -m unittest discover -s tests       # 偽の機器
+uv run python -m unittest discover -s tests       # テスト用の仮想機器
 uv run --script host/verify_efproto.py            # ha-ef-ble と突き合わせる
 uv run --script host/verify_ecdh.py
 ```

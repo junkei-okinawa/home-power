@@ -1,4 +1,4 @@
-"""偽の機器でのテスト。実機の動きは確かめていない。
+"""テスト用の仮想機器でのテスト。実機の動きは確かめていない。
 
 uv run python -m unittest discover -s power/river_ble/tests
 """
@@ -133,7 +133,7 @@ class Entry(unittest.TestCase):
 
 
 class Deadline(unittest.TestCase):
-    """読み飛ばすデータが届き続けても、期限で戻る (BLE は偽物)"""
+    """読み飛ばすデータが届き続けても、期限で戻る (BLE はテスト用の仮想機器)"""
 
     def test_packet_times_out(self):
         clock = [0]
