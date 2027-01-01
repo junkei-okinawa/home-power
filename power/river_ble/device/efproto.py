@@ -174,7 +174,7 @@ def parse_packet(data, xor_payload=True):
     return (src, dst, cmd_set, cmd_id, payload)
 
 
-# ---- 書き込み (バックアップリザーブだけ) --------------------------------------------
+# ---- 設定値の変更 (バックアップリザーブだけ) --------------------------------------------
 def reserve_payload(soc):
     """pr705.ConfigWrite の cfg_energy_backup (43): energy_backup_en=True と start_soc=soc"""
     if not 0 < soc <= 100:

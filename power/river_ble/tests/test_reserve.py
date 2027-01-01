@@ -84,7 +84,7 @@ class Write(unittest.TestCase):
             self.assertEqual(fake.sent, [value])
 
     def test_same_value_is_unverified(self):
-        # 書き込みが無視されても読み直しは一致するので、成功にしない
+        # 設定値の変更が無視されても読み直しは一致するので、成功にしない
         for mode in ("apply", "ignore"):
             fake = Fake(mode=mode)
             self.assertEqual(change(fake, 30)[0], "unverified")

@@ -44,10 +44,10 @@ def read(name, seconds=20):
 
 
 def set_reserve(name, value, allow_charge=False):
-    """書き込みを許した 1 台 (config の writable) のバックアップリザーブを 1 回だけ書く"""
+    """設定値の変更を許した 1 台 (config の writable) のバックアップリザーブを 1 回だけ変更する"""
     config = load_config()
     if name != config.get("writable"):
-        log("書かなかった: %r は書き込みを許した 1 台でない" % name)
+        log("設定値を変更しなかった: %r は変更を許した 1 台でない" % name)
         return "refused"
     result = asyncio.run(_with_session(
         target(config, name), lambda s: reserve.change(s, value, allow_charge, log)))
