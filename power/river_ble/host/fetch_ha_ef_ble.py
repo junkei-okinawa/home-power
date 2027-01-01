@@ -19,7 +19,8 @@ import sys
 
 REPO = "https://github.com/rabits/ha-ef-ble.git"
 COMMIT = "f5455a4a12d3686d3a4d0311920bbee97ecbf9d2"  # 2026-12-08, v1.3.3
-KEYDATA_SHA256 = "3d1ba59b40c46bc86ba35fa231a3db196b448bbdfb1635c88ddd42f24abd4b2a"
+# 取得したデータの照合用。秘密ではないので、gitleaks の検査から外す
+KEYDATA_SHA256 = "3d1ba59b40c46bc86ba35fa231a3db196b448bbdfb1635c88ddd42f24abd4b2a"  # gitleaks:allow
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEST = ROOT / ".ha-ef-ble"
