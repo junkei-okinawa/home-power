@@ -5,6 +5,7 @@
 - リポジトリ: https://github.com/rabits/ha-ef-ble
 - 参照したコミット: `f5455a4a12d3686d3a4d0311920bbee97ecbf9d2` (2026-12-08, v1.3.3)
 - ライセンス: Apache License 2.0 (本文は [LICENSE-APACHE](LICENSE-APACHE)。元のリポジトリに NOTICE ファイルはない)
+- `LICENSE-APACHE` は、上のコミットの `LICENSE` をそのまま写したもの。末尾の「Copyright 2013-2017 Docker, Inc.」は元のファイルにある記載で、移植したコードの著作権者を示すものではない
 
 `device/efproto.py` と `device/session.py` は、ha-ef-ble の `custom_components/ef_ble/eflib/` にある次のファイルの処理を、
 MicroPython で動くように書き直したものです。
