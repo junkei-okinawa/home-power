@@ -10,6 +10,8 @@ repos:
     rev: v6.0.0
     hooks:
       - id: detect-private-key
+        # レビュー道具のテストが、秘密の検出を確かめるダミー値を持つ
+        exclude: ^tools/pr-review/test_review\.py$
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
