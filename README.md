@@ -42,4 +42,4 @@ pre-commit run --all-files  # 今あるファイルの、種類と秘密鍵を�
 
 ## 今の状態
 
-FarmVerse から分けている途中 ([FarmVerse #61](https://github.com/junkei-okinawa/FarmVerse/issues/61))。動いているプログラムは、まだここにない。
+FarmVerse から分けている途中 ([FarmVerse #61](https://github.com/junkei-okinawa/FarmVerse/issues/61))。動いているプログラムは、まだここにない。手で実行する検証用のコードは [power/river_ble](power/river_ble/README.md) にある (自動では動かない)。
