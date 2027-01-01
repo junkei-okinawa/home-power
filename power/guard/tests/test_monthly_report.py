@@ -119,3 +119,26 @@ def test_notifies_only_when_not_appended(monkeypatch, added):
     monkeypatch.setattr(report, "notify", sent.append)
     report.main()
     assert len(sent) == (0 if added else 1)
+
+
+def test_keeps_plain_text_angle_brackets():
+    # タグでない「<」「>」を消すと、あいだの見出しの行もなくなる
+    fake = event("残量 < 25%\n【2026-12 の集計】\n残量 > 40%")
+    assert not report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
+
+
+def test_notifies_and_raises_when_append_fails(monkeypatch):
+    def fail(*args):
+        raise RuntimeError("読み直しに失敗")
+
+    sent = []
+    monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
+    monkeypatch.setattr(report, "read_rows", lambda *a: [])
+    monkeypatch.setattr(report, "guard_log", lambda *a: [])
+    monkeypatch.setattr(report, "build_service", lambda: None)
+    monkeypatch.setattr(report, "env_value", lambda *a: "cal")
+    monkeypatch.setattr(report, "append_to_event", fail)
+    monkeypatch.setattr(report, "notify", sent.append)
+    with pytest.raises(RuntimeError):
+        report.main()
+    assert len(sent) == 1

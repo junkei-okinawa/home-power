@@ -84,7 +84,7 @@ def has_heading(description: str, heading: str) -> bool:
     """見出しだけの行があるか。文中で見出しを引用した行は数えない。"""
     # カレンダーの画面で編集すると説明欄が HTML になるので、改行のタグは行に直して残りは外す
     text = re.sub(r"<br\s*/?>|</?(?:p|div|ul|ol|li)\b[^>]*>", "\n", description)
-    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    text = html.unescape(re.sub(r"</?[A-Za-z][^<>\n]*>", "", text))
     return any(line.strip() == heading for line in text.splitlines())
 
 
