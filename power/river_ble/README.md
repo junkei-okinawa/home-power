@@ -60,12 +60,16 @@ uvx mpremote connect $PORT cp device/keydata.bin :keydata.bin \
 ## 実行
 
 `device/` のコードは C6 に書かずに、PC から読み込ませる。
-**`soft-reset` を省かない。** 省くと、前に実行した古いモジュールが C6 に残って使われることがある (2027-01-01 に実機で起きた)。
 
 ```bash
-uvx mpremote connect $PORT soft-reset mount device exec 'import river; river.read("B")'
-uvx mpremote connect $PORT soft-reset mount device exec 'import river; river.set_reserve("B", 30)'
+run=$(mktemp -d) && cp device/*.py "$run"
+uvx mpremote connect $PORT soft-reset mount "$run" exec 'import river; river.read("B")'
+uvx mpremote connect $PORT soft-reset mount "$run" exec 'import river; river.set_reserve("B", 30)'
 ```
+
+- **`device/` を直接 mount しない。** mount したフォルダーには C6 から書き込める。aioble が BLE の鍵 (`ble_secrets.json`) をそこに作る
+  (2027-01-01 に、この鍵を公開リポジトリに push した)
+- **`soft-reset` を省かない。** 省くと、前に実行した古いモジュールが C6 に残って使われることがある (2027-01-01 に実機で起きた)
 
 ## テスト
 
