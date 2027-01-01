@@ -1,4 +1,4 @@
-"""偽の gh・claude・App を使う。実物の GitHub と claude で確かめたことは、各 PR の説明にある。"""
+"""テスト用の仮想の gh・claude・App を使う。実物の GitHub と claude で確かめたことは、各 PR の説明にある。"""
 
 import argparse
 import json
