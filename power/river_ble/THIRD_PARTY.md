@@ -18,13 +18,13 @@ MicroPython で動くように書き直したものです。
 | `packet.py` | V3 / V19 パケットの組み立てと分解 (XOR、番兵 `bb bb`) |
 | `connection.py` | 認証の手順 (ECDH → セッション鍵 → 認証状態 → ログイン)、セッション鍵の生成 |
 | `exceptions.py` | 認証の応答コード |
-| `devices/river3.py`、`proto/pr705.proto` | データパケットの判定、protobuf のフィールド番号、バックアップリザーブの書き込み |
+| `devices/river3.py`、`proto/pr705.proto` | データパケットの判定、protobuf のフィールド番号、バックアップリザーブの設定値の変更 |
 
 主な変更点:
 
 - asyncio・bleak・pycryptodome・protobuf に依存しない形にした (MicroPython の `cryptolib`・`hashlib` を使う)
 - River 3 Plus (encrypt_type 7、V3 パケット) に必要な部分だけを残した
-- protobuf は、必要なフィールドだけを読む小さな解読器と、1 つの書き込みを組み立てる関数に置き換えた
+- protobuf は、必要なフィールドだけを読む小さな解読器と、設定値の変更を 1 種類だけ組み立てる関数に置き換えた
 
 `device/ecdh160.py` (SECP160r1 の ECDH) は新しく書いたもので、ha-ef-ble のコードは含みません。
 

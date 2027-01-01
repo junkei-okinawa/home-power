@@ -2,7 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = []
 # ///
-"""rabits/ha-ef-ble を固定したコミットで取得し、鍵テーブルを device/keydata.bin に書き出す。
+"""rabits/ha-ef-ble を固定したコミットで取得し、鍵テーブルを device/keydata.bin に保存する。
 
 - 取得先: power/river_ble/.ha-ef-ble/ (git 管理外)
 - keydata.bin は EcoFlow のアプリ由来のデータなので、このリポジトリには含めない
@@ -50,7 +50,7 @@ def main() -> int:
         print(f"keydata の SHA-256 が想定と違います: {digest}", file=sys.stderr)
         return 1
     OUT.write_bytes(data)
-    print(f"{OUT} に書き出しました ({len(data)} バイト, sha256 {digest[:16]}…)")
+    print(f"{OUT} に保存しました ({len(data)} バイト, sha256 {digest[:16]}…)")
     return 0
 
 

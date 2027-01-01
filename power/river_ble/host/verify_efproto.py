@@ -57,7 +57,7 @@ async def main():
         check("enc frame", ep.enc_frame(ep.FRAME_PROTOCOL, p.to_bytes(), key, iv),
               await EncPacketAssembler(enc).encode(p))
 
-    # バックアップリザーブの書き込み (ha-ef-ble の set_energy_backup_battery_level と同じ)
+    # バックアップリザーブの設定値の変更 (ha-ef-ble の set_energy_backup_battery_level と同じ)
     for soc in (5, 25, 30, 35, 100):
         msg = pr705_pb2.ConfigWrite()
         msg.cfg_energy_backup.energy_backup_en = True
