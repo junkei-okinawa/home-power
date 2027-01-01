@@ -1,0 +1,18 @@
+# コミットの前の検査。各クローンで 1 回、README の「初期設定」を行う
+repos:
+  - repo: local
+    hooks:
+      - id: allowed-file-types
+        name: 許可した種類のファイルだけをコミットする
+        entry: uv run --script tools/precommit/check_files.py
+        language: system
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+        # レビュー道具のテストが、秘密の検出を確かめるダミー値を持つ
+        exclude: ^tools/pr-review/test_review\.py$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
