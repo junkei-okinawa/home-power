@@ -1,3 +1,7 @@
+# 認証の手順は rabits/ha-ef-ble の eflib/connection.py を MicroPython 向けに書き直したもの。
+#
+# 元のコード: https://github.com/rabits/ha-ef-ble (commit f5455a4)
+#   Apache License 2.0 (../LICENSE-APACHE)。移植した範囲と変更点は ../THIRD_PARTY.md を参照。
 """River 3 Plus に BLE で接続して認証する (MicroPython 専用、aioble が要る)。
 
 C6 の中に置くファイル: /keydata.bin /ecoflow_user_id /river_config.json
@@ -65,25 +69,28 @@ class Session:
     async def _frame(self, timeout_ms):
         deadline = time.ticks_add(time.ticks_ms(), timeout_ms)
         while True:
-            if self.pending:
-                return self.pending.pop(0)
             left = time.ticks_diff(deadline, time.ticks_ms())
             if left <= 0:
                 raise asyncio.TimeoutError()
+            if self.pending:
+                return self.pending.pop(0)
             self.pending += self.reader.feed(await self.nch.notified(timeout_ms=left))
 
     async def _send(self, data):
         await self.wch.write(data, response=True, timeout_ms=3000)
 
     async def _simple_reply(self, expected_type, min_len):
+        deadline = time.ticks_add(time.ticks_ms(), 10000)
         while True:
-            ft, body = await self._frame(10000)
+            ft, body = await self._frame(time.ticks_diff(deadline, time.ticks_ms()))
             if ft == ep.FRAME_COMMAND and body[:1] == bytes([expected_type]) and len(body) >= min_len:
                 return body
 
     async def _packet(self, timeout_ms):
+        """timeout_ms の間に読めるパケットがなければ TimeoutError (読み飛ばす分も含めた期限)"""
+        deadline = time.ticks_add(time.ticks_ms(), timeout_ms)
         while True:
-            ft, body = await self._frame(timeout_ms)
+            ft, body = await self._frame(time.ticks_diff(deadline, time.ticks_ms()))
             if ft == ep.FRAME_COMMAND:
                 continue  # 平文の再送 (ハンドシェイクの複製) は捨てる
             p = ep.parse_packet(ep.aes_decrypt(self.key, self.iv, body))
@@ -109,7 +116,7 @@ class Session:
         try:
             await self.conn.exchange_mtu(247)
         except Exception as e:
-            # OSError 120 (EALREADY): 接続時に NimBLE が自動で交換済みのことがある
+            # C6 では OSError(120) になる。原因は未調査 (通信はできた)
             log("MTU 交換: %r" % e)
             await asyncio.sleep_ms(300)
         self.wch, self.nch = await _find_chars(self.conn)
@@ -137,8 +144,9 @@ class Session:
 
         # C. 認証状態
         await self._send_auth(0x89)
+        end = self.now_ms() + 10000
         while True:
-            p = await self._packet(10000)
+            p = await self._packet(end - self.now_ms())
             if p[0] == 0x35 and p[2] == 0x35:
                 break
 

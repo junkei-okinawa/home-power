@@ -30,6 +30,7 @@ flowchart TB
 
 - **残量より上の値は AC 充電を始める。** `allow_charge=True` は、AC がマニュアルどおり接地ありのコンセントに直接つながっている台だけで使う
   ([SAFETY.md §3](../../docs/SAFETY.md))。つなぎ方はプログラムからは分からない
+- **今と同じ値を書くと、結果は `unverified`** (読み直しは一致するが、機器が受け付けたかは分からない)
 - 熱い・焦げくさいなどの異常は [SAFETY.md §2](../../docs/SAFETY.md) に従う。このコードは温度を読まない
 - 失敗したとき、値は EcoFlow アプリで直す
 
@@ -74,7 +75,7 @@ uvx mpremote connect $PORT soft-reset mount "$run" exec 'import river; river.set
 ## テスト
 
 ```bash
-python3 -m unittest discover -s tests             # 偽の機器
+uv run python -m unittest discover -s tests       # 偽の機器
 uv run --script host/verify_efproto.py            # ha-ef-ble と突き合わせる
 uv run --script host/verify_ecdh.py
 ```

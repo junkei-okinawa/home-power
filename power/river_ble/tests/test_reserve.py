@@ -1,6 +1,6 @@
 """偽の機器でのテスト。実機の動きは確かめていない。
 
-python3 -m unittest discover -s power/river_ble/tests
+uv run python -m unittest discover -s power/river_ble/tests
 """
 import asyncio
 import pathlib
@@ -78,10 +78,17 @@ class Refuse(unittest.TestCase):
 
 class Write(unittest.TestCase):
     def test_written_once(self):
-        for value, allow in ((25, False), (30, False), (40, False), (45, True)):
+        for value, allow in ((25, False), (40, False), (45, True)):
             fake = Fake()
             self.assertEqual(change(fake, value, allow)[0], "written")
             self.assertEqual(fake.sent, [value])
+
+    def test_same_value_is_unverified(self):
+        # 書き込みが無視されても読み直しは一致するので、成功にしない
+        for mode in ("apply", "ignore"):
+            fake = Fake(mode=mode)
+            self.assertEqual(change(fake, 30)[0], "unverified")
+            self.assertEqual(fake.sent, [30])
 
     def test_mismatch_fails_without_retry(self):
         fake = Fake(mode="ignore")
@@ -119,6 +126,39 @@ class Entry(unittest.TestCase):
         finally:
             del sys.modules["session"]
         self.assertEqual(opened, [])
+
+
+class Deadline(unittest.TestCase):
+    """読み飛ばすデータが届き続けても、期限で戻る (BLE は偽物)"""
+
+    def test_packet_times_out(self):
+        clock = [0]
+        fake_time = types.SimpleNamespace(
+            ticks_ms=lambda: clock[0], ticks_add=lambda a, b: a + b, ticks_diff=lambda a, b: a - b)
+        uuid = types.SimpleNamespace(UUID=lambda u: u)
+        saved = {n: sys.modules.get(n) for n in ("aioble", "bluetooth", "session")}
+        sys.modules.update(aioble=types.SimpleNamespace(), bluetooth=uuid)
+        sys.modules.pop("session", None)
+        try:
+            import session
+        finally:
+            for name, module in saved.items():
+                if module is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = module
+        session.time = fake_time
+
+        class Notify:
+            async def notified(self, timeout_ms):
+                clock[0] += 500
+                return ep.enc_frame(ep.FRAME_COMMAND, b"\x00") * 3
+
+        s = session.Session("x")
+        s.nch = Notify()
+        with self.assertRaises(asyncio.TimeoutError):
+            asyncio.run(s._packet(3000))
+        self.assertLessEqual(clock[0], 3500)
 
 
 if __name__ == "__main__":

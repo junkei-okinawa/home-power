@@ -39,6 +39,7 @@ async def main() -> int:
         print("auto で失敗したら api-a (アジア) や api-j も試してください")
         return 1
     fd = os.open(OUT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # 既存のファイルでも 600 にする
     with os.fdopen(fd, "w") as f:
         f.write(r.user_id)
     print(f"User ID を保存しました: {OUT} (末尾 4 桁 …{r.user_id[-4:]})")

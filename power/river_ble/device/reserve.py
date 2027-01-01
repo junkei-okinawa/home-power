@@ -41,7 +41,13 @@ async def _read_until(session, done, timeout_ms):
 
 
 async def change(session, value, allow_charge, log):
-    """"written" (書いて読み直せた)、"refused" (書かなかった)、"failed" のどれかを返す。書き直さない"""
+    """次のどれかを返す。書き直さない。
+
+    "written"     書いて、読み直した値が変わった
+    "unverified"  今と同じ値を書いた。読み直しは一致するが、機器が受け付けたかは分からない
+    "refused"     書かなかった
+    "failed"      読み直せなかった、または途中で失敗した
+    """
     before = await _read_until(session, lambda v: all(k in v for k in NEEDED), 20000)
     reason = refusal(before, value, allow_charge)
     if reason:
@@ -61,5 +67,8 @@ async def change(session, value, allow_charge, log):
     if not applied(after):
         log("失敗: 読み直しが一致しない (backup_soc=%s)。アプリで確かめる" % after.get("backup_soc"))
         return "failed"
+    if before["backup_soc"] == value:
+        log("値が変わらないので、反映は確認できない: backup_soc=%d" % value)
+        return "unverified"
     log("読み直し OK: backup_soc=%d" % value)
     return "written"
