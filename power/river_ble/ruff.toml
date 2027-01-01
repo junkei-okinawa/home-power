@@ -1,0 +1,7 @@
+[lint.per-file-ignores]
+# device/ は MicroPython 上で動く。CPython 向けの書き換え提案のうち、MicroPython で使えないものを外す
+#   UP031:   % 書式は MicroPython でも軽く確実に動くので、そのまま使う
+#   UP041:   MicroPython の asyncio はタイムアウトで asyncio.TimeoutError を送出する
+#   ASYNC230: MicroPython には非同期のファイル操作がない
+#   BLE001:  失敗の内容を表示して「失敗」にする
+"device/*.py" = ["UP031", "UP041", "ASYNC230", "BLE001"]
