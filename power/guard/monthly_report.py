@@ -13,7 +13,9 @@ import argparse
 import calendar
 import csv
 import gzip
+import html
 import json
+import re
 import subprocess
 import sys
 import urllib.request
@@ -78,6 +80,14 @@ def guard_log(month: str) -> list[str]:
     return out.stdout.splitlines()
 
 
+def has_heading(description: str, heading: str) -> bool:
+    """見出しだけの行があるか。文中で見出しを引用した行は数えない。"""
+    # カレンダーの画面で編集すると説明欄が HTML になるので、改行のタグは行に直して残りは外す
+    text = re.sub(r"<br\s*/?>|</?(?:p|div|ul|ol|li)\b[^>]*>", "\n", description)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    return any(line.strip() == heading for line in text.splitlines())
+
+
 def append_to_event(service, calendar_id: str, event_month: date, text: str) -> bool:
     """event_month の 2〜8 日にある見直しの予定へ追記する。追記済みなら False。"""
     start = event_month.replace(day=2)
@@ -93,12 +103,16 @@ def append_to_event(service, calendar_id: str, event_month: date, text: str) -> 
     if not events:
         raise RuntimeError(f"{event_month:%Y-%m} の「{TITLE}」の予定が見つからない")
     description = events[0].get("description", "")
-    if text.splitlines()[0] in description:
+    heading = text.splitlines()[0]
+    if has_heading(description, heading):
         return False
     service.events().patch(
         calendarId=calendar_id, eventId=events[0]["id"],
         body={"description": f"{description}\n\n{text}"},
     ).execute()
+    saved = service.events().get(calendarId=calendar_id, eventId=events[0]["id"]).execute()
+    if not has_heading(saved.get("description", ""), heading):
+        raise RuntimeError("追記したが、読み直した説明欄に見出しがない")
     return True
 
 
@@ -121,7 +135,7 @@ def env_value(name: str, key: str) -> str:
     return ""
 
 
-def notify_failure(message: str) -> None:
+def notify(message: str) -> None:
     url = env_value("notify.env", "SLACK_WEBHOOK_URL")
     if not url:
         return
@@ -152,9 +166,14 @@ def main() -> None:
         added = append_to_event(
             build_service(), env_value("calendar.env", "CALENDAR_ID"), event_month, text
         )
-        print("予定に追記した" if added else "追記済みのため何もしない")
+        if added:
+            print("予定に追記した")
+        else:
+            # 定期実行は月 1 回なので、追記しないのは手で実行し直したときか異常のとき
+            print("追記済みのため何もしない")
+            notify(f"[FarmVerse 電源] {args.month} の集計は、予定に見出しがあるため追記しなかった")
     except Exception as error:
-        notify_failure(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {type(error).__name__}")
+        notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {type(error).__name__}")
         raise
 
 

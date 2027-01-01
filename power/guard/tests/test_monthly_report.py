@@ -29,6 +29,10 @@ class FakeCalendar:
         self._result = {}
         return self
 
+    def get(self, **kwargs):
+        self._result = self.items[0]
+        return self
+
     def execute(self):
         return self._result
 
@@ -65,3 +69,53 @@ def test_appends_only_once():
 def test_missing_event_is_an_error():
     with pytest.raises(RuntimeError):
         report.append_to_event(FakeCalendar([]), "cal", date(2027, 2, 1), "x")
+
+
+# 2027-01-02 の予定の説明欄。確認項目が見出しを引用している
+QUOTING = (
+    "確認すること:\n"
+    "1. この説明欄の下に【2026-12 の集計】が追記されている (1月1日 8:05 に実行)"
+)
+DECEMBER = "【2026-12 の集計】\n系統で充電した回数: 2"
+
+
+def event(description):
+    return FakeCalendar([{"id": "1", "summary": report.TITLE, "description": description}])
+
+
+def test_appends_when_description_only_quotes_heading():
+    fake = event(QUOTING)
+    assert report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
+    assert fake.items[0]["description"] == f"{QUOTING}\n\n{DECEMBER}"
+    assert not report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
+
+
+def test_finds_heading_in_html_description():
+    fake = event("元の説明<br><br><b>【2026-12 の集計】</b><br>系統で充電した回数: 2")
+    assert not report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
+    assert not fake.patches
+
+
+def test_unsaved_append_is_an_error():
+    class Unsaved(FakeCalendar):
+        def patch(self, **kwargs):
+            self._result = {}
+            return self
+
+    fake = Unsaved([{"id": "1", "summary": report.TITLE, "description": QUOTING}])
+    with pytest.raises(RuntimeError):
+        report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
+
+
+@pytest.mark.parametrize("added", [True, False])
+def test_notifies_only_when_not_appended(monkeypatch, added):
+    sent = []
+    monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
+    monkeypatch.setattr(report, "read_rows", lambda *a: [])
+    monkeypatch.setattr(report, "guard_log", lambda *a: [])
+    monkeypatch.setattr(report, "build_service", lambda: None)
+    monkeypatch.setattr(report, "env_value", lambda *a: "cal")
+    monkeypatch.setattr(report, "append_to_event", lambda *a: added)
+    monkeypatch.setattr(report, "notify", sent.append)
+    report.main()
+    assert len(sent) == (0 if added else 1)
