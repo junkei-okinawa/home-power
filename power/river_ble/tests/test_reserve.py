@@ -106,6 +106,10 @@ class Bytes(unittest.TestCase):
         # ha-ef-ble との突き合わせは host/verify_efproto.py
         self.assertEqual(ep.reserve_payload(30), bytes.fromhex("da02040801101e"))
 
+    def test_truncated_float(self):
+        # 項目 242 (bms_soc, float) が 2 バイトで切れている
+        self.assertEqual(ep.parse_display(b"\x95\x0f\x00\x00"), {"_truncated": True})
+
     def test_payload_range(self):
         for soc in (0, 101):
             with self.assertRaises(ValueError):

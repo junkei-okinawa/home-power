@@ -279,6 +279,8 @@ def _parse_display(buf, out):
             continue
         name, kind = f
         if kind == "f" and wt == 5:
+            if len(v) != 4:
+                raise ValueError("truncated float")
             out[name] = round(struct.unpack("<f", v)[0], 2)
         elif kind == "b" and wt == 0:
             out[name] = bool(v)
