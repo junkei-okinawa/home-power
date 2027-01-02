@@ -8,7 +8,8 @@ class Refused(unittest.TestCase):
     def test_allowed(self):
         self.assertEqual(check_files.refused(
             ["a.py", "docs/b.md", "ruff.toml", ".pre-commit-config.yaml", "x/.gitignore",
-             ".github/CODEOWNERS", "power/river_ble/LICENSE-APACHE"]), [])
+             ".github/CODEOWNERS", "power/river_ble/LICENSE-APACHE",
+             "power/guard/farmverse-plug-guard", "a.service", "a.timer", "a.sh"]), [])
 
     def test_refused(self):
         paths = ["power/river_ble/device/ble_secrets.json", "keydata.bin", "ecoflow_user_id",
