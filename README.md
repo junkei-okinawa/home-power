@@ -42,4 +42,4 @@ pre-commit run --all-files  # 今あるファイルの、種類と秘密鍵を�
 
 ## 今の状態
 
-FarmVerse から分けている途中 ([FarmVerse #61](https://github.com/junkei-okinawa/FarmVerse/issues/61))。月次集計は [power/guard/monthly_report.py](power/guard/monthly_report.py) にあり、ThinkPad では `~/bin/farmverse-monthly-report.py` としてタイマーで動いている。その service / timer と、見張りはまだ移していない ([#12](https://github.com/junkei-okinawa/home-power/issues/12))。ほかに、手で実行する検証用のコードは [power/river_ble](power/river_ble/README.md) にある (自動では動かない)。
+FarmVerse から分けている途中 ([FarmVerse #61](https://github.com/junkei-okinawa/FarmVerse/issues/61))。見張りと月次集計は [power/guard](power/guard/README.md) にある。ThinkPad ではタイマーと常駐サービスで動いているが、このリポジトリの版への入れ替えは、月次集計のスクリプトのほかはまだしていない。残量の記録の仕組みはまだ移していない ([#12](https://github.com/junkei-okinawa/home-power/issues/12))。ほかに、手で実行する検証用のコードは [power/river_ble](power/river_ble/README.md) にある (自動では動かない)。
