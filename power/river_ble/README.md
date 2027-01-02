@@ -122,7 +122,7 @@ uv run --script host/verify_ecdh.py
 ### Rust の ECDH の突き合わせ ([rust/ecdh-check/](rust/ecdh-check/))
 
 Rust での本番化 ([issue #19](https://github.com/junkei-okinawa/home-power/issues/19)) で使う予定の `tc_fp_custom` が、
-`device/ecdh160.py` と同じ答えを返すことを確かめる。今は手で実行する (GitHub Actions の設定は未追加)。値はすべて検証用で、実機の鍵は使わない。
+`device/ecdh160.py` と同じ答えを返すことを確かめる。`power/river_ble/` を変える PR と `main` では、GitHub Actions ([river-ble.yml](../../.github/workflows/river-ble.yml)) が実行する。値はすべて検証用で、実機の鍵は使わない。
 
 | いつ | コマンド (`rust/ecdh-check/` で) |
 |---|---|
