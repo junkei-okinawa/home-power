@@ -185,7 +185,8 @@ def main() -> None:
     except Exception as error:
         # 外部ライブラリの例外の文面は、URL や ID を含むことがあるので型名だけにする
         reason = str(error) if isinstance(error, ReportError) else type(error).__name__
-        notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
+        if not args.dry_run:  # 表示だけの実行では、何も送らない
+            notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
         raise
 
 

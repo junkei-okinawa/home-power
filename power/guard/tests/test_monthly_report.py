@@ -183,3 +183,13 @@ def test_month_without_charge_records_is_not_appended(monkeypatch, rows):
     with pytest.raises(report.ReportError):
         report.main()
     assert sent == ["[FarmVerse 電源] 2026-12 の月次集計に失敗: 残量の記録がない (残量が読めた行が 0)"]
+
+
+def test_dry_run_failure_does_not_notify(monkeypatch):
+    sent = []
+    monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12", "--dry-run"])
+    monkeypatch.setattr(report, "read_rows", lambda *a: [])
+    monkeypatch.setattr(report, "notify", sent.append)
+    with pytest.raises(report.ReportError):
+        report.main()
+    assert not sent
