@@ -28,6 +28,10 @@ SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 TITLE = "FarmVerse 電源の月次見直し"
 
 
+class ReportError(RuntimeError):
+    """このファイルで文面を決める失敗。秘密の値を含まないので、文面も通知に入れる。"""
+
+
 def read_rows(csv_path: Path, month: str) -> list[tuple[str, int | None, str]]:
     """ローテーション済み (.gz を含む) のファイルから、その月の行を時刻順に返す。"""
     rows = {}
@@ -101,7 +105,7 @@ def append_to_event(service, calendar_id: str, event_month: date, text: str) -> 
     )
     events = [e for e in events if e.get("summary") == TITLE]
     if not events:
-        raise RuntimeError(f"{event_month:%Y-%m} の「{TITLE}」の予定が見つからない")
+        raise ReportError(f"{event_month:%Y-%m} の「{TITLE}」の予定が見つからない")
     description = events[0].get("description", "")
     heading = text.splitlines()[0]
     if has_heading(description, heading):
@@ -112,7 +116,7 @@ def append_to_event(service, calendar_id: str, event_month: date, text: str) -> 
     ).execute()
     saved = service.events().get(calendarId=calendar_id, eventId=events[0]["id"]).execute()
     if not has_heading(saved.get("description", ""), heading):
-        raise RuntimeError("追記したが、読み直した説明欄に見出しがない")
+        raise ReportError("追記したが、読み直した説明欄に見出しがない")
     return True
 
 
@@ -138,6 +142,7 @@ def env_value(name: str, key: str) -> str:
 def notify(message: str) -> None:
     url = env_value("notify.env", "SLACK_WEBHOOK_URL")
     if not url:
+        print("Slack の設定がないため通知しない", file=sys.stderr)
         return
     request = urllib.request.Request(
         url, data=json.dumps({"text": message}).encode(),
@@ -173,7 +178,9 @@ def main() -> None:
             print("追記済みのため何もしない")
             notify(f"[FarmVerse 電源] {args.month} の集計は、予定に見出しがあるため追記しなかった")
     except Exception as error:
-        notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {type(error).__name__}")
+        # 外部ライブラリの例外の文面は、URL や ID を含むことがあるので型名だけにする
+        reason = str(error) if isinstance(error, ReportError) else type(error).__name__
+        notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
         raise
 
 

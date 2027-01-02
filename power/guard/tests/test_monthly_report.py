@@ -67,7 +67,7 @@ def test_appends_only_once():
 
 
 def test_missing_event_is_an_error():
-    with pytest.raises(RuntimeError):
+    with pytest.raises(report.ReportError):
         report.append_to_event(FakeCalendar([]), "cal", date(2027, 2, 1), "x")
 
 
@@ -127,9 +127,16 @@ def test_keeps_plain_text_angle_brackets():
     assert not report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
 
 
-def test_notifies_and_raises_when_append_fails(monkeypatch):
+@pytest.mark.parametrize(
+    "error, reason",
+    [
+        (report.ReportError("読み直した説明欄に見出しがない"), "読み直した説明欄に見出しがない"),
+        (ValueError("https://example.invalid/dummy"), "ValueError"),
+    ],
+)
+def test_notifies_and_raises_when_append_fails(monkeypatch, error, reason):
     def fail(*args):
-        raise RuntimeError("読み直しに失敗")
+        raise error
 
     sent = []
     monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
@@ -139,6 +146,12 @@ def test_notifies_and_raises_when_append_fails(monkeypatch):
     monkeypatch.setattr(report, "env_value", lambda *a: "cal")
     monkeypatch.setattr(report, "append_to_event", fail)
     monkeypatch.setattr(report, "notify", sent.append)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(type(error)):
         report.main()
-    assert len(sent) == 1
+    assert sent == [f"[FarmVerse 電源] 2026-12 の月次集計に失敗: {reason}"]
+
+
+def test_logs_when_webhook_is_not_set(monkeypatch, capsys):
+    monkeypatch.setattr(report, "env_value", lambda *a: "")
+    report.notify("本文")
+    assert "Slack の設定がないため通知しない" in capsys.readouterr().err
