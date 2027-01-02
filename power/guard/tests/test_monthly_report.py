@@ -155,3 +155,12 @@ def test_logs_when_webhook_is_not_set(monkeypatch, capsys):
     monkeypatch.setattr(report, "env_value", lambda *a: "")
     report.notify("本文")
     assert "Slack の設定がないため通知しない" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("url", ["dummy-not-a-url", "http://example.invalid:dummy/path"])
+def test_broken_webhook_url_is_not_logged(monkeypatch, capsys, url):
+    monkeypatch.setattr(report, "env_value", lambda *a: url)
+    report.notify("本文")
+    err = capsys.readouterr().err
+    assert "Slack へ送れない" in err
+    assert "dummy" not in err

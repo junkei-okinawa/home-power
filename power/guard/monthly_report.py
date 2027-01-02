@@ -14,6 +14,7 @@ import calendar
 import csv
 import gzip
 import html
+import http.client
 import json
 import re
 import subprocess
@@ -144,13 +145,14 @@ def notify(message: str) -> None:
     if not url:
         print("Slack の設定がないため通知しない", file=sys.stderr)
         return
-    request = urllib.request.Request(
-        url, data=json.dumps({"text": message}).encode(),
-        headers={"Content-Type": "application/json"},
-    )
     try:
+        request = urllib.request.Request(
+            url, data=json.dumps({"text": message}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
         urllib.request.urlopen(request, timeout=10).close()
-    except OSError as error:
+    # 形式が誤った URL の例外は文面に URL を含むので、型名だけを出す
+    except (OSError, ValueError, http.client.HTTPException) as error:
         print(f"Slack へ送れない: {type(error).__name__}", file=sys.stderr)
 
 
