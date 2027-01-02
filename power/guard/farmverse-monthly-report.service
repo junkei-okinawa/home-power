@@ -1,9 +1,12 @@
 [Unit]
 Description=FarmVerse: ポタ電 A の前月の集計をカレンダーの予定に追記
+# 直らない失敗で通知が続かないように、起動は 1 日 5 回まで (手で起動した回数も数える)
+StartLimitIntervalSec=1d
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/uv run %h/bin/farmverse-monthly-report.py
+ExecStart=/usr/local/bin/uv run %h/bin/farmverse-monthly-report.py
 # ネットワークが無いときは 1 時間後にやり直す
 Restart=on-failure
 RestartSec=3600

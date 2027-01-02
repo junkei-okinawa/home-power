@@ -123,6 +123,22 @@ def test_notification_is_resent_after_network_returns(env):
     assert "給電が止まった" in read(env, "slack")
 
 
+def test_send_failure_is_logged_once_without_url(env):
+    (env / "ac").write_text("0\n")
+    (env / "fake" / "offline").touch()
+    out = run(env, cycles=4)
+    assert out.count("curl の終了コード 7") == 1
+    assert "example.invalid" not in out
+
+
+def test_omitted_notifications_are_counted(env):
+    (env / "state" / "outbox").write_text("".join(f"n{i}\n" for i in range(25)))
+    run(env)
+    sent = read(env, "slack")
+    assert "古い通知 5 件を省略" in sent
+    assert "n24" in sent and "n4\\n" not in sent
+
+
 def test_low_charge_is_reported(env):
     (env / "fake" / "charge").write_text("20\n")
     run(env)

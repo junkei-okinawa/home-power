@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 仮の見張り (power/manager ができるまで)。設計書 docs/3_PowerSystem §5 の優先 1 と通知。
+# 仮の見張り (power/manager ができるまで)。設計書 docs/DESIGN.md §5 の優先 1 と通知。
 #   A の残量 <= ON_AT -> プラグ 1 オン / >= OFF_AT -> オフ / 間は何もしない
 #   A の残量が 2 分以上読めない -> 安全側でオン
 # プラグの IP は固定できない (ルーターの仕様) ので、MAC アドレスで探し、平常時から応答を確かめる。
@@ -42,6 +42,7 @@ notify() {
   log "通知: $1"
   echo "$(date "+%m/%d %H:%M:%S") $1" >> "$OUTBOX"
 }
+SEND_ERR=""  # 直前の送信失敗の、curl の終了コード (送れていれば空)
 flush_outbox() {
   [ -s "$OUTBOX" ] || return 0
   if [ -z "$SLACK_WEBHOOK_URL" ]; then
@@ -49,13 +50,22 @@ flush_outbox() {
     : > "$OUTBOX"
     return 0
   fi
-  local text
+  local text total rc=0
   text=$(tail -n 20 "$OUTBOX" | tr -d '"\\' | awk '{printf "%s\\n", $0}')
+  total=$(($(wc -l < "$OUTBOX")))
+  if (( total > 20 )); then text="(古い通知 $((total - 20)) 件を省略)\\n${text}"; fi
   # URL は秘密なので、プロセス一覧に出ないように標準入力で渡す
-  if printf 'url = "%s"\n' "$SLACK_WEBHOOK_URL" | curl -fsS -m 10 -o /dev/null -K - \
+  printf 'url = "%s"\n' "$SLACK_WEBHOOK_URL" | curl -fsS -m 10 -o /dev/null -K - \
       -H 'Content-type: application/json' \
-      --data "{\"text\":\"[FarmVerse 電源]\\n${text}\"}" 2>/dev/null; then
+      --data "{\"text\":\"[FarmVerse 電源]\\n${text}\"}" 2>/dev/null || rc=$?
+  # 30 秒ごとに同じ行を出さないように、失敗の始まり・変化・復帰だけを残す (URL は出さない)
+  if (( rc == 0 )); then
     : > "$OUTBOX"
+    if [ -n "$SEND_ERR" ]; then log "Slack への送信が復帰した"; fi
+    SEND_ERR=""
+  elif [ "$rc" != "$SEND_ERR" ]; then
+    log "WARN Slack に送れない (curl の終了コード $rc)"
+    SEND_ERR=$rc
   fi
 }
 # alert <key> <1: 異常 / 0: 正常> <異常の文> <復帰の文>  -- 状態が変わったときだけ通知する

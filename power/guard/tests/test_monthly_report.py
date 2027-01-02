@@ -107,11 +107,14 @@ def test_unsaved_append_is_an_error():
         report.append_to_event(fake, "cal", date(2027, 1, 1), DECEMBER)
 
 
+ONE_ROW = [("2026-12-01 00:00:00", 50, "OL")]
+
+
 @pytest.mark.parametrize("added", [True, False])
 def test_notifies_only_when_not_appended(monkeypatch, added):
     sent = []
     monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
-    monkeypatch.setattr(report, "read_rows", lambda *a: [])
+    monkeypatch.setattr(report, "read_rows", lambda *a: ONE_ROW)
     monkeypatch.setattr(report, "guard_log", lambda *a: [])
     monkeypatch.setattr(report, "build_service", lambda: None)
     monkeypatch.setattr(report, "env_value", lambda *a: "cal")
@@ -140,7 +143,7 @@ def test_notifies_and_raises_when_append_fails(monkeypatch, error, reason):
 
     sent = []
     monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
-    monkeypatch.setattr(report, "read_rows", lambda *a: [])
+    monkeypatch.setattr(report, "read_rows", lambda *a: ONE_ROW)
     monkeypatch.setattr(report, "guard_log", lambda *a: [])
     monkeypatch.setattr(report, "build_service", lambda: None)
     monkeypatch.setattr(report, "env_value", lambda *a: "cal")
@@ -164,3 +167,19 @@ def test_broken_webhook_url_is_not_logged(monkeypatch, capsys, url):
     err = capsys.readouterr().err
     assert "Slack へ送れない" in err
     assert "dummy" not in err
+
+
+@pytest.mark.parametrize("rows", [[], [("2026-12-01 00:00:00", None, "")]])
+def test_month_without_charge_records_is_not_appended(monkeypatch, rows):
+    def append(*args):
+        raise AssertionError("追記してはいけない")
+
+    sent = []
+    monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
+    monkeypatch.setattr(report, "read_rows", lambda *a: rows)
+    monkeypatch.setattr(report, "guard_log", lambda *a: [])
+    monkeypatch.setattr(report, "append_to_event", append)
+    monkeypatch.setattr(report, "notify", sent.append)
+    with pytest.raises(report.ReportError):
+        report.main()
+    assert sent == ["[FarmVerse 電源] 2026-12 の月次集計に失敗: 残量の記録がない (残量が読めた行が 0)"]

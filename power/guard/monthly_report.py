@@ -164,6 +164,9 @@ def main() -> None:
     args = parser.parse_args()
     try:
         rows = read_rows(CSV_PATH, args.month)
+        # 記録が止まっているのに「0%」の集計を追記すると、追記済みになって直せない
+        if not any(charge is not None for _, charge, _ in rows):
+            raise ReportError("残量の記録がない (残量が読めた行が 0)")
         text = summarize(rows, guard_log(args.month), args.month)
         print(text)
         if args.dry_run:
