@@ -11,10 +11,10 @@ import pathlib
 import sys
 
 # 増やすときは、公開してよい中身かを PR で確かめる。
-# 言語を足すとき (Rust の .rs、Cargo.lock など) は、実行やビルドで作られる鍵や設定ファイルが
+# 言語を足すときは、実行やビルドで作られる鍵や設定ファイルが
 # リポジトリに入らないこと (置き場所はリポジトリの外、ビルドの出力は .gitignore) も確かめる
-ALLOWED_SUFFIXES = {".py", ".md", ".toml", ".yml", ".yaml", ".sh", ".service", ".timer"}
-ALLOWED_NAMES = {".gitignore", "CODEOWNERS", "LICENSE-APACHE", "farmverse-plug-guard"}
+ALLOWED_SUFFIXES = {".py", ".md", ".toml", ".yml", ".yaml", ".rs", ".sh", ".service", ".timer"}
+ALLOWED_NAMES = {".gitignore", "CODEOWNERS", "LICENSE-APACHE", "Cargo.lock", "farmverse-plug-guard"}
 
 
 def refused(paths):

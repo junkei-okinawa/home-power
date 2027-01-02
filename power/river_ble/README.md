@@ -1,5 +1,15 @@
 # river_ble — River 3 Plus の値を ESP32-C6 から BLE で読み、設定値を変更する
 
+**Rust 版を主にする** (移行中。[issue #19](https://github.com/junkei-okinawa/home-power/issues/19))。今、River を読み書きできるのは [python/](python/) の MicroPython 版だけ。
+Rust で実現できないと分かった場合は、Python を主にした構成に作り直す。実現できる場合、Python のコードはテストにだけ使う。
+
+| 場所 | 中身 |
+|---|---|
+| `src/`、`examples/`、`tests/` | Rust (今は認証で使う ECDH だけ) |
+| `python/device/` | C6 で動かす MicroPython のコード |
+| `python/host/` | PC で使う準備と検証のスクリプト |
+| `python/tests/`、`python/verify/` | テストと、Rust との突き合わせ |
+
 ポタ電 A と ThinkPad の依存を分けるための検証コード ([issue #13](https://github.com/junkei-okinawa/home-power/issues/13))。
 **自動では何も動かない。** 人が C6 で実行したときだけ動く。プロトコルは非公式
 ([rabits/ha-ef-ble](https://github.com/rabits/ha-ef-ble) を参考、[THIRD_PARTY.md](THIRD_PARTY.md))。
@@ -55,8 +65,10 @@ flowchart TB
 
 ## 準備
 
+以下 (準備、実行) のコマンドは `power/river_ble/python/` で実行する。
+
 ```bash
-cd power/river_ble
+cd power/river_ble/python
 uv run --script host/fetch_ha_ef_ble.py   # ha-ef-ble と device/keydata.bin
 uv run --script host/ef_login.py          # User ID だけを保存する
 ```
@@ -113,17 +125,35 @@ uvx mpremote connect $PORT soft-reset mount "$run" exec 'import river; river.set
 
 ## テスト
 
+`power/river_ble/` を変える PR と `main` では、GitHub Actions ([river-ble.yml](../../.github/workflows/river-ble.yml)) が unittest と Rust のテストを実行する。
+
 ```bash
-uv run python -m unittest discover -s tests       # テスト用の仮想機器
+cd power/river_ble/python
+uv run python -m unittest discover -s tests       # テスト用の仮想機器と、固定の値の確認
 uv run --script host/verify_efproto.py            # ha-ef-ble と突き合わせる
 uv run --script host/verify_ecdh.py
+cd ..
+cargo test --locked                               # Rust
 ```
+
+### Rust の ECDH の突き合わせ
+
+本番で使う `tc_fp_custom` が、`python/device/ecdh160.py` と同じ答えを返すことを確かめる。値はすべて検証用で、実機の鍵は使わない。
+
+| いつ | すること |
+|---|---|
+| 普段 | 上の unittest と `cargo test --locked` |
+| `ecdh160.py` を変えた | `python/` で `uv run python verify/gen_vectors.py` を実行して固定の値を作り直し、`cargo test --locked` |
+| `tc_fp_custom` の版を上げる | `python/` で `uv run python verify/cross_check.py` (3,000 件) も実行する |
+
+- `tc_fp_custom` は作者が 1 人で、第三者の監査がない。版は `=0.1.0` で固定する
+- 定数時間 (処理時間から秘密が漏れにくいこと) は、こちらでは確かめていない
 
 ## 実機で分かったこと (2027-01-01、[issue #13](https://github.com/junkei-okinawa/home-power/issues/13))
 
-下の一覧と表は、移す前の作業用スクリプトで確かめた。このディレクトリのコードで確かめた範囲は次のとおり。
+下の一覧と表は、移す前の作業用スクリプトで確かめた。`python/` のコードで確かめた範囲は次のとおり。
 
-| このディレクトリのコード | 内容 |
+| `python/` のコード | 内容 |
 |---|---|
 | 実機で確かめた | 読み取り。値を変える設定変更。今と同じ値の指定 (結果は `unverified`)。A への変更の拒否。`allow_charge=True` の充電。読み直しの不一致と、送った直後の切断が「失敗」で終わること (下の「失敗したときの戻し方」) |
 | 実機では未確認 | 電波が切れた場合そのもの (C6 側から接続を切る操作で代わりに確かめた)。機器が変更を拒んだ場合 |

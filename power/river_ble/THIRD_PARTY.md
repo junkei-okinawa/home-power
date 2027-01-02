@@ -7,7 +7,7 @@
 - ライセンス: Apache License 2.0 (本文は [LICENSE-APACHE](LICENSE-APACHE)。元のリポジトリに NOTICE ファイルはない)
 - `LICENSE-APACHE` は、上のコミットの `LICENSE` をそのまま写したもの。末尾の「Copyright 2013-2017 Docker, Inc.」は元のファイルにある記載で、移植したコードの著作権者を示すものではない
 
-`device/efproto.py` と `device/session.py` は、ha-ef-ble の `custom_components/ef_ble/eflib/` にある次のファイルの処理を、
+`python/device/efproto.py` と `python/device/session.py` は、ha-ef-ble の `custom_components/ef_ble/eflib/` にある次のファイルの処理を、
 MicroPython で動くように書き直したものです。
 
 | 元のファイル | 移植した処理 |
@@ -26,8 +26,8 @@ MicroPython で動くように書き直したものです。
 - River 3 Plus (encrypt_type 7、V3 パケット) に必要な部分だけを残した
 - protobuf は、必要なフィールドだけを読む小さな解読器と、設定値の変更を 1 種類だけ組み立てる関数に置き換えた
 
-`device/ecdh160.py` (SECP160r1 の ECDH) は新しく書いたもので、ha-ef-ble のコードは含みません。
+`python/device/ecdh160.py` (SECP160r1 の ECDH) は新しく書いたもので、ha-ef-ble のコードは含みません。
 
-`host/` のスクリプトは、取得した ha-ef-ble (`.ha-ef-ble/`、git 管理外) を使います。
+`python/host/` のスクリプトは、取得した ha-ef-ble (`python/.ha-ef-ble/`、git 管理外) を使います。
 鍵テーブル (`keydata.py` の `_data`) はこのリポジトリに含めません。
-`host/fetch_ha_ef_ble.py` で、上記のコミットから取り出して使います。
+`python/host/fetch_ha_ef_ble.py` で、上記のコミットから取り出して使います。
