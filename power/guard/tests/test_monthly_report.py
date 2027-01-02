@@ -149,7 +149,7 @@ def test_notifies_and_raises_when_append_fails(monkeypatch, error, reason):
     monkeypatch.setattr(report, "env_value", lambda *a: "cal")
     monkeypatch.setattr(report, "append_to_event", fail)
     monkeypatch.setattr(report, "notify", sent.append)
-    with pytest.raises(type(error)):
+    with pytest.raises(SystemExit):
         report.main()
     assert sent == [f"[FarmVerse 電源] 2026-12 の月次集計に失敗: {reason}"]
 
@@ -180,7 +180,7 @@ def test_month_without_charge_records_is_not_appended(monkeypatch, rows):
     monkeypatch.setattr(report, "guard_log", lambda *a: [])
     monkeypatch.setattr(report, "append_to_event", append)
     monkeypatch.setattr(report, "notify", sent.append)
-    with pytest.raises(report.ReportError):
+    with pytest.raises(SystemExit):
         report.main()
     assert sent == ["[FarmVerse 電源] 2026-12 の月次集計に失敗: 残量の記録がない (残量が読めた行が 0)"]
 
@@ -190,6 +190,28 @@ def test_dry_run_failure_does_not_notify(monkeypatch):
     monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12", "--dry-run"])
     monkeypatch.setattr(report, "read_rows", lambda *a: [])
     monkeypatch.setattr(report, "notify", sent.append)
-    with pytest.raises(report.ReportError):
+    with pytest.raises(SystemExit):
         report.main()
     assert not sent
+
+
+def test_calendar_id_is_not_logged(monkeypatch, capsys):
+    calendar_id = "dummy@group.calendar.google.com"
+
+    def fail(*args):
+        quoted = "dummy%40group.calendar.google.com"
+        raise ValueError(f"404 https://example.invalid/calendars/{quoted}/events ({calendar_id})")
+
+    monkeypatch.setattr("sys.argv", ["monthly_report.py", "--month", "2026-12"])
+    monkeypatch.setattr(report, "read_rows", lambda *a: ONE_ROW)
+    monkeypatch.setattr(report, "guard_log", lambda *a: [])
+    monkeypatch.setattr(report, "build_service", lambda: None)
+    monkeypatch.setattr(report, "env_value", lambda *a: calendar_id)
+    monkeypatch.setattr(report, "append_to_event", fail)
+    monkeypatch.setattr(report, "notify", lambda message: None)
+    with pytest.raises(SystemExit) as exit_info:
+        report.main()
+    err = capsys.readouterr().err
+    assert exit_info.value.code == 1
+    assert "ValueError: 404" in err  # 調べるための情報は残る
+    assert "dummy" not in err

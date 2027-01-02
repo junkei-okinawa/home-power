@@ -19,6 +19,8 @@ import json
 import re
 import subprocess
 import sys
+import traceback
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -156,6 +158,14 @@ def notify(message: str) -> None:
         print(f"Slack へ送れない: {type(error).__name__}", file=sys.stderr)
 
 
+def redact(text: str, secret: str) -> str:
+    """URL の中の形も含めて、秘密の値を伏せる。"""
+    for value in (secret, urllib.parse.quote(secret, safe="")):
+        if value:
+            text = text.replace(value, "(伏せた)")
+    return text
+
+
 def main() -> None:
     today = date.today()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -187,7 +197,9 @@ def main() -> None:
         reason = str(error) if isinstance(error, ReportError) else type(error).__name__
         if not args.dry_run:  # 表示だけの実行では、何も送らない
             notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
-        raise
+        # Google API の例外の文面は、カレンダー ID を含む URL を持つ。調べられるように残し、ID は伏せる
+        print(redact(traceback.format_exc(), env_value("calendar.env", "CALENDAR_ID")), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
