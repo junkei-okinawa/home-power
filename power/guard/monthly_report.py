@@ -19,6 +19,8 @@ import json
 import re
 import subprocess
 import sys
+import traceback
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -156,6 +158,14 @@ def notify(message: str) -> None:
         print(f"Slack へ送れない: {type(error).__name__}", file=sys.stderr)
 
 
+def redact(text: str, secret: str) -> str:
+    """URL の中の形も含めて、秘密の値を伏せる。"""
+    for value in (secret, urllib.parse.quote(secret, safe="")):
+        if value:
+            text = text.replace(value, "(伏せた)")
+    return text
+
+
 def main() -> None:
     today = date.today()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -164,6 +174,9 @@ def main() -> None:
     args = parser.parse_args()
     try:
         rows = read_rows(CSV_PATH, args.month)
+        # 記録が止まっているのに「0%」の集計を追記すると、追記済みになって直せない
+        if not any(charge is not None for _, charge, _ in rows):
+            raise ReportError("残量の記録がない (残量が読めた行が 0)")
         text = summarize(rows, guard_log(args.month), args.month)
         print(text)
         if args.dry_run:
@@ -179,11 +192,15 @@ def main() -> None:
             # 定期実行は月 1 回なので、追記しないのは手で実行し直したときか異常のとき
             print("追記済みのため何もしない")
             notify(f"[FarmVerse 電源] {args.month} の集計は、予定に見出しがあるため追記しなかった")
-    except Exception as error:
+    # 投げ直すと ID を含むトレースバックがそのまま出るので、ここで受けて伏せてから終了コード 1 にする
+    except Exception as error:  # noqa: BLE001
         # 外部ライブラリの例外の文面は、URL や ID を含むことがあるので型名だけにする
         reason = str(error) if isinstance(error, ReportError) else type(error).__name__
-        notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
-        raise
+        if not args.dry_run:  # 表示だけの実行では、何も送らない
+            notify(f"[FarmVerse 電源] {args.month} の月次集計に失敗: {reason}")
+        # Google API の例外の文面は、カレンダー ID を含む URL を持つ。調べられるように残し、ID は伏せる
+        print(redact(traceback.format_exc(), env_value("calendar.env", "CALENDAR_ID")), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
