@@ -192,7 +192,8 @@ def main() -> None:
             # 定期実行は月 1 回なので、追記しないのは手で実行し直したときか異常のとき
             print("追記済みのため何もしない")
             notify(f"[FarmVerse 電源] {args.month} の集計は、予定に見出しがあるため追記しなかった")
-    except Exception as error:
+    # 投げ直すと ID を含むトレースバックがそのまま出るので、ここで受けて伏せてから終了コード 1 にする
+    except Exception as error:  # noqa: BLE001
         # 外部ライブラリの例外の文面は、URL や ID を含むことがあるので型名だけにする
         reason = str(error) if isinstance(error, ReportError) else type(error).__name__
         if not args.dry_run:  # 表示だけの実行では、何も送らない
