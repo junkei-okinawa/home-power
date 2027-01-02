@@ -9,7 +9,7 @@ fn hex<const N: usize>(s: &str) -> [u8; N] {
 fn matches_python() {
     assert!(vectors::VALID.len() >= 100);
     for (k, point, want) in vectors::VALID {
-        assert_eq!(ecdh_check::mul_point(&hex(k), &hex(point)), Some(hex(want)), "k={k}");
+        assert_eq!(river_ble::mul_point(&hex(k), &hex(point)), Some(hex(want)), "k={k}");
     }
 }
 
@@ -19,7 +19,7 @@ fn refuses_points_off_the_curve() {
     let mut k = [0u8; 21];
     k[20] = 5;
     for point in vectors::INVALID {
-        assert_eq!(ecdh_check::mul_point(&k, &hex(point)), None, "{point}");
+        assert_eq!(river_ble::mul_point(&k, &hex(point)), None, "{point}");
     }
 }
 
@@ -29,6 +29,6 @@ fn refuses_result_at_infinity() {
     let zero = [0u8; 21];
     let order = hex::<21>("0100000000000000000001f4c8f927aed3ca752257");
     for k in [zero, order] {
-        assert_eq!(ecdh_check::mul_point(&k, &hex(base)), None);
+        assert_eq!(river_ble::mul_point(&k, &hex(base)), None);
     }
 }

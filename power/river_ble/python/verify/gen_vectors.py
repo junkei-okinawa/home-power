@@ -1,18 +1,18 @@
-"""固定の入力と答え (tests/vectors.rs) を作る。--check は、今の Python 版と一致するかだけを確かめる"""
+"""固定の入力と答え (../../tests/vectors/mod.rs) を作る。--check は、今の Python 版と一致するかだけを確かめる"""
 import pathlib
 import sys
 
 import cases
 
-OUT = pathlib.Path(__file__).resolve().parent / "tests" / "vectors.rs"
+OUT = pathlib.Path(__file__).resolve().parents[2] / "tests" / "vectors" / "mod.rs"
 
 
 def render():
     lines = ["// gen_vectors.py が作る。手で直さない。値はすべて検証用 (実機の鍵ではない)",
              "pub const VALID: &[(&str, &str, &str)] = &["]
-    lines += ['    ("%s", "%s", "%s"),' % (k.hex(), p.hex(), r.hex()) for k, p, r in cases.valid(100)]
+    lines += [f'    ("{k.hex()}", "{p.hex()}", "{r.hex()}"),' for k, p, r in cases.valid(100)]
     lines += ["];", "pub const INVALID: &[&str] = &["]
-    lines += ['    "%s",' % p.hex() for p in cases.invalid()]
+    lines += [f'    "{p.hex()}",' for p in cases.invalid()]
     return "\n".join(lines + ["];", ""])
 
 
@@ -21,9 +21,9 @@ def main(argv):
         OUT.write_text(render())
         return 0
     if OUT.read_text() != render():
-        print("tests/vectors.rs が今の ecdh160.py と一致しない")
+        print("tests/vectors/mod.rs が今の ecdh160.py と一致しない")
         return 1
-    print("tests/vectors.rs は今の ecdh160.py と一致する")
+    print("tests/vectors/mod.rs は今の ecdh160.py と一致する")
     return 0
 
 

@@ -1,5 +1,5 @@
-//! River の認証で使う secp160r1 の ECDH を `tc_fp_custom` で計算する。
-//! `power/river_ble/device/ecdh160.py` と同じ入力に同じ答えを返すことを、テストで確かめる。
+//! River 3 Plus を BLE で読み書きする本番のコード (今は、認証で使う secp160r1 の ECDH だけ)。
+//! `python/device/ecdh160.py` と同じ入力に同じ答えを返すことを、テストで確かめる。
 #![no_std]
 
 use tc_bigint::{ArrayEncoding, PaddedBigUint};

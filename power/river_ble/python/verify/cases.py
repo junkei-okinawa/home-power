@@ -1,11 +1,11 @@
-"""検証用の入力と、Python 版 (device/ecdh160.py) の答えを作る。実機の鍵は使わない"""
+"""検証用の入力と、Python 版 (../device/ecdh160.py) の答えを作る。実機の鍵は使わない"""
 import pathlib
 import random
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "device"))
-import ecdh160 as e  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "device"))
+import ecdh160 as e
 
 G = e._i2b(e.GX, 20) + e._i2b(e.GY, 20)
 SPECIAL = [1, 2, 3, 15, 16, e.N - 1, e.N - 2, 2**159, 2**160]
