@@ -22,3 +22,13 @@ fn refuses_points_off_the_curve() {
         assert_eq!(ecdh_check::mul_point(&k, &hex(point)), None, "{point}");
     }
 }
+
+#[test]
+fn refuses_result_at_infinity() {
+    let (_, base, _) = vectors::VALID[0]; // 1 件目の点は基点
+    let zero = [0u8; 21];
+    let order = hex::<21>("0100000000000000000001f4c8f927aed3ca752257");
+    for k in [zero, order] {
+        assert_eq!(ecdh_check::mul_point(&k, &hex(base)), None);
+    }
+}
