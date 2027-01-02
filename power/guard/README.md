@@ -18,8 +18,12 @@ A はアプリの放電下限 (5%) で出力を止め、ThinkPad への給電が
 
 ## 危険なとき
 
-熱い・焦げくさい・煙が出ているときは、[SAFETY.md §2](../../docs/SAFETY.md) の手順に従う。
-**プラグ 1 はコンセントから抜く。** 本体のボタンやアプリで切るだけでは止まらない
+手順は [SAFETY.md §2](../../docs/SAFETY.md) に従う。
+
+- **煙・炎・破裂音・膨らみが進んでいる:** 触らない、近づかない。家の人に知らせて逃げ、119 番。**プラグを抜きに行かない**
+- **熱い・焦げくさいが、煙や炎はなく、安全に近づける:** プラグ 1 をコンセントから抜く。熱い・焦げているなら触らず、分電盤のブレーカーを切る。そのあとは §2 の手順を続ける
+
+プラグ 1 を本体のボタンやアプリで切るだけでは止まらない
 (残量が 25% 以下、または読めないときに、見張りがオンに戻すことがある)。
 
 ポタ電 A の AC 充電は、メーカーの想定の範囲を外れたままで、未解決 ([#1](https://github.com/junkei-okinawa/home-power/issues/1))。
@@ -35,6 +39,8 @@ A はアプリの放電下限 (5%) で出力を止め、ThinkPad への給電が
 - A の残量が読めない間にプラグ 1 がオフになると (プラグの再起動、手動のオフ)、入れ直さないことがある。
   A が充電されず、ThinkPad が止まることがある ([#1](https://github.com/junkei-okinawa/home-power/issues/1) の後で扱う)
 - 見張りや ThinkPad が止まると、見張り自身は通知できない
+- 通信が数時間止まると、月次集計は追記されないまま再試行が終わる。失敗の通知も送れず、送り直さない。
+  回線が戻ったら手で実行し直す (下の「月次の見直し」)
 - 月次集計が使う残量の記録の仕組みは、まだこのリポジトリにない ([#12](https://github.com/junkei-okinawa/home-power/issues/12))
 
 ## 設置
@@ -69,15 +75,26 @@ systemctl --user enable --now farmverse-plug-guard
 残量が読めた行が 1 つもない月は追記せず、失敗にする。
 
 失敗すると Slack に通知し、1 時間後にやり直す。起動は 1 日 5 回まで (手で起動した回数も数える)。
-上限に達したあとに手で起動するときは、先に `systemctl --user reset-failed farmverse-monthly-report` を実行する。
+上限に達したあとに、手で実行し直す (ThinkPad で)。
 
-初回だけ ThinkPad で次を実行し、表示されたサービスアカウントにカレンダーを
-「すべての予定の詳細の変更や表示ができます」で共有する (sudo が要るのは gcloud の導入だけ)。
+```bash
+systemctl --user reset-failed farmverse-monthly-report
+systemctl --user start farmverse-monthly-report                          # 前の月を集計する
+uv run ~/bin/farmverse-monthly-report.py --month <集計する月 YYYY-MM>    # 月をまたいだとき
+```
+
+初回だけ ThinkPad で次を実行する (sudo が要るのは gcloud の導入だけ)。表示されるサービスアカウントへの共有の権限は
+「すべての予定の詳細の変更や表示ができます」にする。
 
 ```bash
 sudo snap install google-cloud-cli --classic
 gcloud auth login --no-launch-browser
 bash calendar-setup.sh <カレンダー ID>
+```
+
+表示されたアドレスにカレンダーを共有してから、続けて実行する。
+
+```bash
 uv run calendar_check.py
 gcloud auth revoke
 ```

@@ -1,4 +1,4 @@
-"""偽の upsc / kasa / ip / ping / curl を PATH に置いて、見張りを数周だけ回す。"""
+"""テスト用の仮想の upsc / kasa / ip / ping / curl を PATH に置いて、見張りを数周だけ回す。"""
 
 import os
 import shutil
