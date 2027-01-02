@@ -1,0 +1,33 @@
+# power/river_ble のテスト。機器には接続しない。秘密の値は使わない
+name: river-ble
+on:
+  pull_request:
+    paths: ["power/river_ble/**", ".github/workflows/river-ble.yml"]
+  push:
+    branches: [main]
+    paths: ["power/river_ble/**", ".github/workflows/river-ble.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: power/river_ble/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 設定値を変更する前の条件 (テスト用の仮想機器)
+        run: python3 -m unittest discover -s tests
+      - name: 固定の入力と答えが Python 版と一致するか
+        run: python3 verify/gen_vectors.py --check
+      - name: tc_fp_custom が同じ答えを返すか
+        working-directory: power/river_ble
+        run: cargo test --locked
+      - name: C6 向け (no_std) にビルドできるか
+        working-directory: power/river_ble
+        run: |
+          rustup target add riscv32imac-unknown-none-elf
+          cargo build --locked --lib --target riscv32imac-unknown-none-elf

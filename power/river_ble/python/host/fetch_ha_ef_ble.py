@@ -4,7 +4,7 @@
 # ///
 """rabits/ha-ef-ble を固定したコミットで取得し、鍵テーブルを device/keydata.bin に保存する。
 
-- 取得先: power/river_ble/.ha-ef-ble/ (git 管理外)
+- 取得先: power/river_ble/python/.ha-ef-ble/ (git 管理外)
 - keydata.bin は EcoFlow のアプリ由来のデータなので、このリポジトリには含めない
   (公開リポジトリに複製を置かないため。取り出したファイルも git 管理外)
 - host/ の検証スクリプト・PC 用ツールも .ha-ef-ble/ の eflib を使う

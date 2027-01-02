@@ -1,7 +1,9 @@
 # 鍵・ID・シリアル番号はリポジトリに入れない
-device/keydata.bin
+keydata.bin
 ecoflow_user_id
 river_config.json
 .ha-ef-ble/
 # aioble が mount 先に書くことがある (BLE の鍵)
 ble_secrets.json
+# Rust のビルドの出力
+target/

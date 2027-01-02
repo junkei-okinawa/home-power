@@ -1,6 +1,6 @@
 """テスト用の仮想機器でのテスト。実機の動きは確かめていない。
 
-uv run python -m unittest discover -s power/river_ble/tests
+uv run python -m unittest discover -s power/river_ble/python/tests
 """
 import asyncio
 import pathlib
