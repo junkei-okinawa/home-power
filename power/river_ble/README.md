@@ -119,6 +119,20 @@ uv run --script host/verify_efproto.py            # ha-ef-ble と突き合わせ
 uv run --script host/verify_ecdh.py
 ```
 
+### Rust の ECDH の突き合わせ ([rust/ecdh-check/](rust/ecdh-check/))
+
+Rust での本番化 ([issue #19](https://github.com/junkei-okinawa/home-power/issues/19)) で使う予定の `tc_fp_custom` が、
+`device/ecdh160.py` と同じ答えを返すことを確かめる。今は手で実行する (GitHub Actions の設定は未追加)。値はすべて検証用で、実機の鍵は使わない。
+
+| いつ | コマンド (`rust/ecdh-check/` で) |
+|---|---|
+| 普段 | `cargo test --locked` |
+| `ecdh160.py` を変えた | `python3 gen_vectors.py` で固定の値を作り直し、`cargo test --locked` |
+| `tc_fp_custom` の版を上げる | `python3 cross_check.py` (3,000 件) も実行する |
+
+- `tc_fp_custom` は作者が 1 人で、第三者の監査がない。版は `=0.1.0` で固定する
+- 定数時間 (処理時間から秘密が漏れにくいこと) は、こちらでは確かめていない
+
 ## 実機で分かったこと (2027-01-01、[issue #13](https://github.com/junkei-okinawa/home-power/issues/13))
 
 下の一覧と表は、移す前の作業用スクリプトで確かめた。このディレクトリのコードで確かめた範囲は次のとおり。

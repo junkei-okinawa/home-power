@@ -13,8 +13,8 @@ import sys
 # 増やすときは、公開してよい中身かを PR で確かめる。
 # 言語を足すとき (Rust の .rs、Cargo.lock など) は、実行やビルドで作られる鍵や設定ファイルが
 # リポジトリに入らないこと (置き場所はリポジトリの外、ビルドの出力は .gitignore) も確かめる
-ALLOWED_SUFFIXES = {".py", ".md", ".toml", ".yml", ".yaml"}
-ALLOWED_NAMES = {".gitignore", "CODEOWNERS", "LICENSE-APACHE"}
+ALLOWED_SUFFIXES = {".py", ".md", ".toml", ".yml", ".yaml", ".rs"}
+ALLOWED_NAMES = {".gitignore", "CODEOWNERS", "LICENSE-APACHE", "Cargo.lock"}
 
 
 def refused(paths):
