@@ -126,7 +126,7 @@ Rust での本番化 ([issue #19](https://github.com/junkei-okinawa/home-power/i
 
 | いつ | コマンド (`rust/ecdh-check/` で) |
 |---|---|
-| 普段 | `cargo test --locked` と、下の「テスト」の unittest (固定の値が `ecdh160.py` と合うかを確かめる) |
+| 普段 | `cargo test --locked`。あわせて `power/river_ble/` で `uv run python -m unittest discover -s tests` (固定の値が `ecdh160.py` と合うかを確かめる) |
 | `ecdh160.py` を変えた | `uv run python gen_vectors.py` で固定の値を作り直し、`cargo test --locked` |
 | `tc_fp_custom` の版を上げる | `uv run python cross_check.py` (3,000 件) も実行する |
 
